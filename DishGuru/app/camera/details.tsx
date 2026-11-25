@@ -534,8 +534,6 @@ export default function CameraDetailsScreen() {
       if (restaurantCollapsedBeforeSearchRef.current) {
         setCollapsedRestaurantCategories(restaurantCollapsedBeforeSearchRef.current);
         restaurantCollapsedBeforeSearchRef.current = null;
-      } else if (collapsedRestaurantCategories.size > 0) {
-        setCollapsedRestaurantCategories(new Set());
       }
       return;
     }
