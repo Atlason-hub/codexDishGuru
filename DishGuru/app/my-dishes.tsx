@@ -26,6 +26,7 @@ import { useLocale } from '../lib/locale';
 import { loadGuestMode } from '../lib/guestMode';
 import { subscribeAvatarUpdates } from '../lib/avatarEvents';
 import { publishDishDeleted } from '../lib/dishEvents';
+import { removeDishImageObjects } from '../lib/imageOptimization';
 
 type DishAssociation = {
   id: string;
@@ -182,7 +183,7 @@ export default function MyDishesScreen() {
 
               void Promise.all([
                 dish.image_path
-                  ? supabase.storage.from('dish-images').remove([dish.image_path])
+                  ? removeDishImageObjects(dish.image_path)
                   : Promise.resolve(),
                 supabase.from('dish_favorites').delete().eq('dish_association_id', dish.id),
               ]).catch((cleanupError) => {
@@ -489,7 +490,7 @@ export default function MyDishesScreen() {
                   return;
                 }
                 if (draft.image_path) {
-                  await supabase.storage.from('dish-images').remove([draft.image_path]);
+                  await removeDishImageObjects(draft.image_path);
                 }
                 await deleteDishDraft(draft.id, currentUserId);
                 setDishDrafts((prev) => prev.filter((item) => item.id !== draft.id));

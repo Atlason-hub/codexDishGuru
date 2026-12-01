@@ -46,7 +46,6 @@ import RestaurantsTab from '../components/RestaurantsTab';
 import { theme } from '../lib/theme';
 import {
   clearUserScopedCaches,
-  fetchCompanyDishes,
   fetchCompanyIdForUser,
   fetchFavoritesMap,
   fetchGlobalCompanyContext,
@@ -54,13 +53,16 @@ import {
   mergeCompanyVisibleRows,
   primeCompanyIdForUser,
   fetchUserAvatarMaps,
-  fetchVisibleDishes,
+  fetchVisibleDishesPage,
+  HOME_FEED_PAGE_SIZE,
 } from '../lib/appData';
 import {
   getRenderableHomeAssociations,
   groupHomeAssociations,
   normalizeHomeSearchNeedle,
+  sortGroupedHomeAssociations,
   type GroupedHomeAssociation,
+  type HomeFeedSort,
 } from '../lib/homeFeed';
 import { showAppAlert, showAppDialog } from '../lib/appDialog';
 import { getLegalUrl, useLocale } from '../lib/locale';
@@ -69,6 +71,8 @@ import { publishHomeTab, subscribeHomeTab, type HomeTabKey } from '../lib/homeTa
 import { subscribeAvatarUpdates } from '../lib/avatarEvents';
 import { getPendingLocalLogout, setPendingLocalLogout, subscribePendingLocalLogout } from '../lib/logoutGate';
 import { clearUserSessionArtifacts } from '../lib/sessionCleanup';
+import { removeDishImageObjects } from '../lib/imageOptimization';
+import { fetchUserContext } from '../lib/userContext';
 
 const primaryActionColor = '#C75D2C';
 const HOME_FEED_FINAL_WAIT_MS = 2200;
@@ -96,6 +100,7 @@ type DishAssociation = {
   image_path?: string | null;
   created_at: string | null;
   review_text?: string | null;
+  visibility_scope?: string | null;
 };
 
 let rememberedHomeFeed: {
@@ -125,56 +130,8 @@ const buildBootstrapHeaders = (accessToken?: string | null) => ({
   'Content-Type': 'application/json',
 });
 
-const fetchBootstrapCompanyByDomain = async (domain: string, accessToken?: string | null) => {
-  const url =
-    `${BOOTSTRAP_SUPABASE_URL}/rest/v1/companies?` +
-    new URLSearchParams({
-      select: 'id,logo_url,order_vendor',
-      domain: `ilike.${domain}`,
-      group_type: 'eq.domain',
-      limit: '1',
-    }).toString();
-  const response = await fetch(url, { headers: buildBootstrapHeaders(accessToken) });
-  if (!response.ok) return null;
-  const rows = (await response.json()) as {
-    id?: string | null;
-    logo_url?: string | null;
-    order_vendor?: string | null;
-  }[];
-  return rows[0] ?? null;
-};
-
-const fetchBootstrapCompanyById = async (companyId: string, accessToken?: string | null) => {
-  const url =
-    `${BOOTSTRAP_SUPABASE_URL}/rest/v1/companies?` +
-    new URLSearchParams({
-      select: 'id,logo_url,order_vendor',
-      id: `eq.${companyId}`,
-      limit: '1',
-    }).toString();
-  const response = await fetch(url, { headers: buildBootstrapHeaders(accessToken) });
-  if (!response.ok) return null;
-  const rows = (await response.json()) as {
-    id?: string | null;
-    logo_url?: string | null;
-    order_vendor?: string | null;
-  }[];
-  return rows[0] ?? null;
-};
-
 const fetchBootstrapVisibleRows = async (_companyId: string, accessToken?: string | null) => {
   const response = await fetch(`${BOOTSTRAP_SUPABASE_URL}/rest/v1/rpc/get_my_visible_dishes`, {
-    method: 'POST',
-    headers: buildBootstrapHeaders(accessToken),
-    body: JSON.stringify({}),
-  });
-  if (!response.ok) return [];
-  const rows = await response.json();
-  return Array.isArray(rows) ? rows : [];
-};
-
-const fetchBootstrapCompanyRows = async (_companyId: string, accessToken?: string | null) => {
-  const response = await fetch(`${BOOTSTRAP_SUPABASE_URL}/rest/v1/rpc/get_my_membership_dishes`, {
     method: 'POST',
     headers: buildBootstrapHeaders(accessToken),
     body: JSON.stringify({}),
@@ -250,6 +207,7 @@ export default function HomeScreen() {
   const [homeHeaderMenuOpenKey, setHomeHeaderMenuOpenKey] = useState(0);
   const [homeHeaderMenuVisible, setHomeHeaderMenuVisible] = useState(false);
   const [homeSearch, setHomeSearch] = useState('');
+  const [homeSort, setHomeSort] = useState<HomeFeedSort>('newest');
   const [sessionChecked, setSessionChecked] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [authHydrating, setAuthHydrating] = useState(false);
@@ -257,6 +215,8 @@ export default function HomeScreen() {
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [currentUserEmail, setCurrentUserEmail] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMoreDishes, setHasMoreDishes] = useState(true);
   const [hasLoaded, setHasLoaded] = useState(Boolean(rememberedHomeFeed?.items?.length));
   const [error, setError] = useState<string | null>(null);
   const [dishAssociations, setDishAssociations] = useState<DishAssociation[]>(
@@ -295,6 +255,7 @@ export default function HomeScreen() {
   const refreshInFlightRef = useRef<Promise<void> | null>(null);
   const guestActivationInFlightRef = useRef(false);
   const loadRequestIdRef = useRef(0);
+  const feedPageOffsetRef = useRef(0);
   const bootstrapRetryTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingLocalLogoutRef = useRef(pendingLocalLogout);
   const authBootstrapUserIdRef = useRef<string | null>(null);
@@ -303,7 +264,7 @@ export default function HomeScreen() {
   const startupRecoveryTriedRef = useRef(false);
   const userAvatarsRef = useRef<Record<string, string>>({});
   const loadDishAssociationsRef = useRef<
-    ((options?: { useCache?: boolean; showLoading?: boolean }) => Promise<void>) | null
+    ((options?: { useCache?: boolean; showLoading?: boolean; append?: boolean }) => Promise<void>) | null
   >(null);
   const fabPulse = useRef(new Animated.Value(1)).current;
   const fabScrollY = useRef(new Animated.Value(0)).current;
@@ -376,6 +337,9 @@ export default function HomeScreen() {
   useEffect(() => {
     avatarIdsKeyRef.current = '';
     userAvatarsRef.current = {};
+    feedPageOffsetRef.current = 0;
+    setHasMoreDishes(true);
+    setLoadingMore(false);
     setUserAvatars({});
     setUserLabels({});
   }, [currentUserId]);
@@ -392,17 +356,21 @@ export default function HomeScreen() {
     userIdOverride?: string | null;
     userEmailOverride?: string | null;
     companyIdOverride?: string | null;
+    append?: boolean;
   }) => {
     const requestId = ++loadRequestIdRef.current;
     const isCurrentRequest = () => loadRequestIdRef.current === requestId;
     let renderedCachedFeed = false;
+    const append = options?.append === true;
 
     try {
       const shouldShowLoading = options?.showLoading ?? true;
-      if (shouldShowLoading) {
+      if (append) {
+        setLoadingMore(true);
+      } else if (shouldShowLoading) {
         setHasLoaded(false);
       }
-      if (shouldShowLoading || !hasLoaded) setLoading(true);
+      if (!append && (shouldShowLoading || !hasLoaded)) setLoading(true);
       setError(null);
       const userId = options?.userIdOverride ?? currentUserId;
       const userEmail = options?.userEmailOverride ?? currentUserEmail;
@@ -429,7 +397,7 @@ export default function HomeScreen() {
         }, 'guest');
         return;
       }
-      if (options?.useCache && userId && !cacheHydratedRef.current) {
+      if (!append && options?.useCache && userId && !cacheHydratedRef.current) {
         const cachedRaw = await withTimeout(
           AsyncStorage.getItem(getHomeCacheKey(userId)),
           500,
@@ -457,83 +425,60 @@ export default function HomeScreen() {
         if (companyId) {
           primeCompanyIdForUser(userId, companyId);
         }
-        if (userEmail) {
-          if (!companyId) {
-          const domain = userEmail.includes('@')
-            ? userEmail.split('@').pop()?.trim().toLowerCase()
-            : null;
-          if (domain) {
-            const domainLookup = await withTimeout(
-              (async () =>
-                await supabase
-                  .from('companies')
-                  .select('id')
-                  .ilike('domain', domain)
-                  .eq('group_type', 'domain')
-                  .limit(1)
-                  .maybeSingle())(),
-              HOME_FEED_COMPANY_LOOKUP_TIMEOUT_MS,
-              { data: null, error: null } as any
-            );
-            const companyFromDomain = domainLookup.data;
-            const companyDomainError = domainLookup.error;
-            if (companyDomainError) throw companyDomainError;
-            companyId = companyFromDomain?.id ?? null;
-            if (companyId) {
-              primeCompanyIdForUser(userId, companyId);
-            }
-          }
-          }
-        }
         if (!companyId) {
-          companyId = await withTimeout(
-            fetchCompanyIdForUser(userId).catch(() => null),
+          const context = await withTimeout(
+            fetchUserContext(userId, userEmail).catch(() => null),
             HOME_FEED_COMPANY_LOOKUP_TIMEOUT_MS,
             null
           );
+          companyId = context?.effectiveCompanyId ?? null;
+          if (companyId) primeCompanyIdForUser(userId, companyId);
         }
         if (!isCurrentRequest()) return;
         if (companyId) {
-          const rpcPromise = withTimeout(
-            fetchVisibleDishes(companyId).catch(() => [] as DishAssociation[]),
-            HOME_FEED_RPC_TIMEOUT_MS,
-            [] as DishAssociation[]
-          );
-          const companyRowsPromise = withTimeout(
-            fetchCompanyDishes(companyId).catch(() => [] as DishAssociation[]),
-            HOME_FEED_RPC_TIMEOUT_MS,
-            [] as DishAssociation[]
-          );
-
+          const offset = append ? feedPageOffsetRef.current : 0;
           const finalFeedPromise = (async () => {
-            const [rpcData, companyRows, globalContext, globalRows] = await Promise.all([
-              rpcPromise,
-              companyRowsPromise,
+            const [pageRows, globalContext] = await Promise.all([
+              withTimeout(
+                fetchVisibleDishesPage(companyId, offset, HOME_FEED_PAGE_SIZE).catch(
+                  () => [] as DishAssociation[]
+                ),
+                HOME_FEED_RPC_TIMEOUT_MS,
+                [] as DishAssociation[]
+              ),
               fetchGlobalCompanyContext(),
-              fetchGlobalDishes(),
             ]);
-            if (!Array.isArray(rpcData)) {
+            if (!Array.isArray(pageRows)) {
               return null;
             }
+            const mergedRows = append
+              ? [...dishAssociationsRef.current, ...(pageRows as DishAssociation[])]
+              : (pageRows as DishAssociation[]);
             const refinedSorted = mergeCompanyVisibleRows(
-              (rpcData as DishAssociation[]) ?? [],
-              (companyRows as DishAssociation[]) ?? [],
+              mergedRows,
+              [],
               [],
               globalContext?.userId ?? null
             );
             return {
               rows: refinedSorted as DishAssociation[],
+              pageCount: pageRows.length,
               globalUserId: globalContext?.userId ?? null,
-              globalDishIds: globalRows.map((row: any) => String(row.id)).filter(Boolean),
+              globalDishIds: refinedSorted
+                .filter((row: DishAssociation) => row.visibility_scope === 'global')
+                .map((row: DishAssociation) => String(row.id)),
             };
           })();
 
           const applyResolvedFeed = async (resolvedFeed: {
             rows: DishAssociation[];
+            pageCount: number;
             globalUserId: string | null;
             globalDishIds: string[];
           }) => {
             if (!isCurrentRequest()) return;
+            feedPageOffsetRef.current = offset + resolvedFeed.pageCount;
+            setHasMoreDishes(resolvedFeed.pageCount === HOME_FEED_PAGE_SIZE);
             setResolvedGlobalUserId(resolvedFeed.globalUserId);
             setResolvedGlobalDishIds(resolvedFeed.globalDishIds);
             setDishAssociations(resolvedFeed.rows);
@@ -565,10 +510,7 @@ export default function HomeScreen() {
             await applyResolvedFeed(resolvedFeed);
             return;
           }
-
-          const fallbackCompanyRows = (await companyRowsPromise) as DishAssociation[];
-          if (!isCurrentRequest()) return;
-          if (fallbackCompanyRows.length === 0 && dishAssociationsRef.current.length > 0) {
+          if (dishAssociationsRef.current.length > 0) {
             setDishAssociations(dishAssociationsRef.current);
             setHasLoaded(true);
             setLoading(false);
@@ -576,16 +518,10 @@ export default function HomeScreen() {
           }
           setResolvedGlobalUserId(null);
           setResolvedGlobalDishIds([]);
-          setDishAssociations(fallbackCompanyRows);
-          loadUserAvatars(fallbackCompanyRows);
+          setDishAssociations([]);
+          loadUserAvatars([]);
           setHasLoaded(true);
           setLoading(false);
-          if (userId) {
-            void AsyncStorage.setItem(
-              getHomeCacheKey(userId),
-              JSON.stringify({ updatedAt: Date.now(), items: fallbackCompanyRows })
-            ).catch(() => {});
-          }
           return;
         }
       }
@@ -608,6 +544,7 @@ export default function HomeScreen() {
     } finally {
       if (isCurrentRequest()) {
         setLoading(false);
+        setLoadingMore(false);
         setHasLoaded(true);
       }
     }
@@ -763,7 +700,7 @@ export default function HomeScreen() {
                 return;
               }
               if (dish.image_path) {
-                await supabase.storage.from('dish-images').remove([dish.image_path]);
+                await removeDishImageObjects(dish.image_path);
               }
               await supabase.from('dish_favorites').delete().eq('dish_association_id', dish.id);
               const { error } = await supabase
@@ -922,89 +859,29 @@ export default function HomeScreen() {
         let companyIdFromDomain: string | null = null;
         let bootstrapCompanyLogoPath: string | null = null;
         let bootstrapOrderVendor: string | null = null;
-        const groupLookup = await withTimeout(
-          (async () => await supabase.from('AppUsers').select('group_id,order_vendor_override').eq('user_id', userId).not('group_id', 'is', null).order('updated_at', { ascending: false }).limit(1).maybeSingle())(),
-          2000,
-          { data: null, error: null } as any
+        const userContext = await withTimeout(
+          fetchUserContext(userId, emailAddress ?? null),
+          HOME_FEED_COMPANY_LOOKUP_TIMEOUT_MS,
+          null
         );
-        const savedGroupId = groupLookup.data?.group_id ?? null;
-        if (savedGroupId) {
-          companyIdFromDomain = savedGroupId;
-          primeCompanyIdForUser(userId, savedGroupId);
-          const bootstrapGroup = await withTimeout(fetchBootstrapCompanyById(savedGroupId, accessToken), HOME_FEED_COMPANY_LOOKUP_TIMEOUT_MS, null);
-          bootstrapCompanyLogoPath = bootstrapGroup?.logo_url ?? null;
-          bootstrapOrderVendor = groupLookup.data?.order_vendor_override ?? bootstrapGroup?.order_vendor ?? null;
+        if (userContext?.effectiveCompanyId) {
+          companyIdFromDomain = userContext.effectiveCompanyId;
+          primeCompanyIdForUser(userId, userContext.effectiveCompanyId);
+          bootstrapCompanyLogoPath = userContext.company?.logoUrl ?? null;
+          bootstrapOrderVendor =
+            userContext.orderVendorOverride ?? userContext.company?.orderVendor ?? null;
           setCompanyLogoPath(bootstrapCompanyLogoPath);
           setCompanyLogoUrl(resolveLogoUrl(bootstrapCompanyLogoPath));
           setOrderVendor(bootstrapOrderVendor);
-        }
-        const domain = getEmailDomain(emailAddress ?? null);
-        if (!companyIdFromDomain && domain) {
-          const bootstrapCompany = await withTimeout(
-            fetchBootstrapCompanyByDomain(domain, accessToken),
-            HOME_FEED_COMPANY_LOOKUP_TIMEOUT_MS,
-            null
-          );
-          companyIdFromDomain = bootstrapCompany?.id ?? null;
-          bootstrapCompanyLogoPath = bootstrapCompany?.logo_url ?? null;
-          bootstrapOrderVendor = bootstrapCompany?.order_vendor ?? null;
-          if (companyIdFromDomain) {
-            primeCompanyIdForUser(userId, companyIdFromDomain);
-            setCompanyLogoPath(bootstrapCompanyLogoPath);
-            setCompanyLogoUrl(resolveLogoUrl(bootstrapCompanyLogoPath));
-            setOrderVendor(bootstrapOrderVendor);
-          }
-        }
-        if (!companyIdFromDomain) {
-          const appUserLookup = await withTimeout(
-            (async () =>
-              await supabase
-                .from('AppUsers')
-                .select('group_id,company_id,order_vendor_override')
-                .or(`user_id.eq.${userId},email.ilike.${(emailAddress ?? '').trim().toLowerCase()}`)
-                .order('updated_at', { ascending: false })
-                .limit(1)
-                .maybeSingle())(),
-            2000,
-            { data: null, error: null } as any
-          );
-          const appUserCompanyId = appUserLookup.data?.group_id ?? appUserLookup.data?.company_id ?? null;
-          if (appUserCompanyId) {
-            companyIdFromDomain = appUserCompanyId;
-            primeCompanyIdForUser(userId, appUserCompanyId);
-            const bootstrapCompany = await withTimeout(
-              fetchBootstrapCompanyById(appUserCompanyId, accessToken),
-              HOME_FEED_COMPANY_LOOKUP_TIMEOUT_MS,
-              null
-            );
-            bootstrapCompanyLogoPath = bootstrapCompany?.logo_url ?? null;
-            bootstrapOrderVendor = appUserLookup.data?.order_vendor_override ?? bootstrapCompany?.order_vendor ?? null;
-            setCompanyLogoPath(bootstrapCompanyLogoPath);
-            setCompanyLogoUrl(resolveLogoUrl(bootstrapCompanyLogoPath));
-            setOrderVendor(bootstrapOrderVendor);
-          }
         }
         await Promise.all([
           withTimeout(loadFavorites(userId), 1500, null),
           (async () => {
             if (companyIdFromDomain && accessToken) {
-              const [visibleRows, companyRows] = await Promise.all([
-                withTimeout(
-                  fetchBootstrapVisibleRows(companyIdFromDomain, accessToken),
-                  5000,
-                  [] as DishAssociation[]
-                ),
-                withTimeout(
-                  fetchBootstrapCompanyRows(companyIdFromDomain, accessToken),
-                  5000,
-                  [] as DishAssociation[]
-                ),
-              ]);
-              const bootstrapRows = mergeCompanyVisibleRows(
-                visibleRows as DishAssociation[],
-                companyRows as DishAssociation[],
-                [],
-                null
+              const bootstrapRows = await withTimeout(
+                fetchBootstrapVisibleRows(companyIdFromDomain, accessToken),
+                5000,
+                [] as DishAssociation[]
               );
               const bootstrapAvatarIds = Array.from(
                 new Set(
@@ -1956,8 +1833,12 @@ export default function HomeScreen() {
   const hasHeaderContent = true;
 
   const groupedAssociations = useMemo<GroupedHomeAssociation[]>(
-    () => groupHomeAssociations(renderAssociations, debouncedHomeSearch),
-    [debouncedHomeSearch, renderAssociations]
+    () =>
+      sortGroupedHomeAssociations(
+        groupHomeAssociations(renderAssociations, debouncedHomeSearch),
+        homeSort
+      ),
+    [debouncedHomeSearch, homeSort, renderAssociations]
   );
 
   const handleAvatarPress = useCallback((url: string | null, label: string | null) => {
@@ -2059,11 +1940,16 @@ export default function HomeScreen() {
       homeSearch={homeSearch}
       shouldShowMainTabs={shouldShowMainTabs}
       activeHomeTab={activeHomeTab}
+      homeSort={homeSort}
       onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))}
       onHomeSearchChange={setHomeSearch}
       onHomeSearchSubmit={handleHomeSearchSubmit}
       onHomeSearchClear={() => setHomeSearch('')}
       onSetActiveHomeTab={setActiveHomeTab}
+      onHomeSortChange={(nextSort) => {
+        setHomeSort(nextSort);
+        listRef.current?.scrollToOffset({ offset: 0, animated: true });
+      }}
     />
   );
 
@@ -2298,8 +2184,28 @@ export default function HomeScreen() {
               onScroll={(event) => {
                 updateFabScrollState(event.nativeEvent.contentOffset.y);
               }}
+              onEndReached={() => {
+                if (
+                  !currentUserId ||
+                  isGuestMode ||
+                  loading ||
+                  loadingMore ||
+                  !hasMoreDishes
+                ) return;
+                void loadDishAssociations({ append: true, showLoading: false });
+              }}
+              onEndReachedThreshold={0.4}
               scrollEventThrottle={32}
               ListHeaderComponent={listHeader}
+              ListFooterComponent={
+                loadingMore ? (
+                  <ActivityIndicator
+                    size="small"
+                    color={theme.colors.accent}
+                    style={{ marginVertical: 18 }}
+                  />
+                ) : undefined
+              }
               ItemSeparatorComponent={() => <View style={styles.cardSeparator} />}
               ListEmptyComponent={
                 !loading && !error && hasLoaded ? (

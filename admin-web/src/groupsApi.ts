@@ -47,7 +47,9 @@ export async function fetchGroups(): Promise<Group[]> {
   const groups = await Promise.all((JSON.parse(text) as GroupRow[]).map(async (row) => {
     const group = toGroup(row);
     if (group.logoUrl?.startsWith("/api/")) {
-      group.logoUrl = await fetchProtectedAssetUrl(group.logoUrl).catch(() => undefined);
+      group.logoPreviewUrl = await fetchProtectedAssetUrl(group.logoUrl).catch(() => undefined);
+    } else {
+      group.logoPreviewUrl = group.logoUrl;
     }
     return group;
   }));

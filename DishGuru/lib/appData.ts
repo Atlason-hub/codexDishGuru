@@ -1,6 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getCurrentAuthUser, supabase } from './supabase';
 import { normalizeAvatarUrl } from './avatar';
+import {
+  clearUserContextCache,
+  fetchUserContext,
+  primeUserContextCompanyId,
+} from './userContext';
 
 const RESTAURANT_MENU_CACHE_PREFIX = 'restaurant_menu_cache:v1:';
 const RESTAURANT_MENU_TTL_MS = 15 * 60 * 1000;
@@ -60,12 +65,14 @@ const restaurantMenuMemoryCache = new Map<
 
 export const primeCompanyIdForUser = (userId: string, companyId: string | null) => {
   companyIdCache.set(userId, writeTimedCache(companyId));
+  primeUserContextCompanyId(userId, companyId);
 };
 
 export const clearUserScopedCaches = (userId: string) => {
   companyIdCache.delete(userId);
   orderVendorCache.delete(userId);
   companyUserIdsCache.clear();
+  clearUserContextCache(userId);
 };
 
 const readTimedCache = <T>(entry: TimedCacheEntry<T> | null | undefined) => {
@@ -248,46 +255,11 @@ export const fetchCompanyIdForUser = async (userId: string) => {
   if (cached.hit) {
     return cached.value;
   }
-  const { data: preferredProfile, error: preferredProfileError } = await supabase
-    .from('AppUsers')
-    .select('group_id,company_id')
-    .eq('user_id', userId)
-    .order('updated_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (preferredProfileError) return null;
-  let companyId = preferredProfile?.group_id ?? preferredProfile?.company_id ?? null;
-  if (!companyId) {
-    const { data: profile, error: profileError } = await supabase
-      .from('AppUsers')
-      .select('group_id,company_id')
-      .eq('user_id', userId)
-      .order('updated_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (profileError) return null;
-    companyId = profile?.group_id ?? profile?.company_id ?? null;
-  }
-  if (!companyId) {
-    try {
-      const authUser = await getCurrentAuthUser();
-      const authEmail =
-        authUser?.id === userId ? authUser.email?.trim().toLowerCase() ?? '' : '';
-      const domain = authEmail.includes('@') ? authEmail.split('@').pop()?.trim().toLowerCase() ?? '' : '';
-      if (domain) {
-        const { data: companyByDomain, error: companyByDomainError } = await supabase
-          .from('companies')
-          .select('id')
-          .ilike('domain', domain)
-          .eq('group_type', 'domain')
-          .limit(1)
-          .maybeSingle();
-        if (!companyByDomainError) {
-          companyId = companyByDomain?.id ?? null;
-        }
-      }
-    } catch {}
-  }
+  let companyId: string | null = null;
+  try {
+    const context = await fetchUserContext(userId);
+    companyId = context.effectiveCompanyId;
+  } catch {}
   companyIdCache.set(userId, writeTimedCache(companyId));
   return companyId;
 };
@@ -297,31 +269,11 @@ export const fetchOrderVendorForUser = async (userId: string) => {
   if (cached.hit) {
     return cached.value;
   }
-  const { data: profile } = await supabase
-    .from('AppUsers')
-    .select('order_vendor_override')
-    .eq('user_id', userId)
-    .order('updated_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  const override = profile?.order_vendor_override ?? null;
-  if (override) {
-    orderVendorCache.set(userId, writeTimedCache(override));
-    return override;
-  }
-  const companyId = await fetchCompanyIdForUser(userId);
-  if (!companyId) {
-    return null;
-  }
-  const { data: company, error: companyError } = await supabase
-    .from('companies')
-    .select('order_vendor')
-    .eq('id', companyId)
-    .maybeSingle();
-  if (companyError) {
-    return null;
-  }
-  const orderVendor = company?.order_vendor ?? null;
+  let orderVendor: string | null = null;
+  try {
+    const context = await fetchUserContext(userId);
+    orderVendor = context.orderVendorOverride ?? context.company?.orderVendor ?? null;
+  } catch {}
   orderVendorCache.set(userId, writeTimedCache(orderVendor));
   return orderVendor;
 };
@@ -487,6 +439,26 @@ export const fetchVisibleDishes = async (companyId: string | number | null) => {
   }
 
   return fetchCompanyDishes(companyId);
+};
+
+export const HOME_FEED_PAGE_SIZE = 24;
+
+export const fetchVisibleDishesPage = async (
+  companyId: string | number | null,
+  offset = 0,
+  limit = HOME_FEED_PAGE_SIZE
+) => {
+  if (!companyId) return [];
+  const safeLimit = Math.min(Math.max(limit, 1), 50);
+  const safeOffset = Math.max(offset, 0);
+  const { data, error } = await supabase.rpc('get_my_visible_dishes_page', {
+    p_limit: safeLimit,
+    p_offset: safeOffset,
+  });
+  if (!error && Array.isArray(data)) return data as any[];
+
+  const legacyRows = await fetchVisibleDishes(companyId);
+  return legacyRows.slice(safeOffset, safeOffset + safeLimit);
 };
 
 export const fetchCompanyDishes = async (companyId: string | number | null) => {

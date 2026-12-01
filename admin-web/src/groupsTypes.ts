@@ -14,6 +14,7 @@ export type Group = {
   cityId: number;
   cityName: string;
   logoUrl?: string;
+  logoPreviewUrl?: string;
 };
 
 export type GroupRow = {

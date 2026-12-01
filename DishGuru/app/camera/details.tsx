@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -12,8 +12,8 @@ import {
   Text,
   TextInput,
   View,
+  type KeyboardEvent,
 } from 'react-native';
-import { Buffer } from 'buffer';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -31,7 +31,7 @@ import {
   saveDishDraft,
   updateDishDraft,
 } from '../../lib/appData';
-import { getImageContentType, loadImageBytesFromUri } from '../../lib/localImage';
+import { uploadOptimizedDishImage } from '../../lib/imageOptimization';
 import {
   useEnableAndroidLayoutAnimation,
   useKeyboardInset,
@@ -89,7 +89,6 @@ const normalizeDishId = (raw: unknown) => {
 const isSystemEntry = (value: string) => value.toLowerCase().includes('system');
 const DEFAULT_CITY_ID = 14;
 const DEFAULT_STREET_ID = 54730;
-const SEARCH_FIELD_TOP_GUTTER = 24;
 
 const decodePhotoUriParam = (raw: string | null) => {
   if (!raw) return null;
@@ -267,9 +266,9 @@ export default function CameraDetailsScreen() {
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams();
   const scrollRef = useRef<ScrollViewInstance | null>(null);
+  const restaurantSearchInputRef = useRef<ComponentRef<typeof TextInput> | null>(null);
+  const dishSearchInputRef = useRef<ComponentRef<typeof TextInput> | null>(null);
   const reviewInputYRef = useRef(0);
-  const restaurantDropdownYRef = useRef(0);
-  const dishDropdownYRef = useRef(0);
   const restaurantsRequestIdRef = useRef(0);
   const menuRequestIdRef = useRef(0);
   const hasNudgedRestaurantSearchRef = useRef(false);
@@ -279,6 +278,8 @@ export default function CameraDetailsScreen() {
   const restaurantSearchFocusedRef = useRef(false);
   const dishSearchFocusedRef = useRef(false);
   const keyboardVisibleRef = useRef(false);
+  const keyboardTopRef = useRef<number | null>(null);
+  const scrollOffsetRef = useRef(0);
   const saveInFlightRef = useRef(false);
   const preserveSelectedDishOnNextMenuLoadRef = useRef(false);
   const draftSubmissionKeyRef = useRef(
@@ -292,6 +293,26 @@ export default function CameraDetailsScreen() {
   const photoBase64 =
     capturedPhoto?.base64 ??
     (typeof params.photoBase64 === 'string' ? params.photoBase64 : '');
+
+  const scrollSearchInputAboveKeyboard = useCallback((
+    input: ComponentRef<typeof TextInput> | null,
+    keyboardTopOverride?: number
+  ) => {
+    if (!input) return;
+    const delay = Platform.OS === 'ios' ? 220 : 120;
+    setTimeout(() => {
+      const keyboardTop = keyboardTopOverride ?? keyboardTopRef.current;
+      if (!keyboardTop) return;
+      input.measureInWindow((_x, y, _width, height) => {
+        const overlap = y + height + 24 - keyboardTop;
+        if (overlap <= 0) return;
+        scrollRef.current?.scrollTo({
+          y: Math.max(0, scrollOffsetRef.current + overlap),
+          animated: true,
+        });
+      });
+    }, delay);
+  }, []);
   const presetRestaurantId =
     typeof params.restaurantId === 'string' && params.restaurantId
       ? Number(params.restaurantId)
@@ -436,22 +457,28 @@ export default function CameraDetailsScreen() {
   ]);
 
   const keyboardInset = useKeyboardInset({
-    onShow: () => {
+    onShow: (event: KeyboardEvent) => {
       keyboardVisibleRef.current = true;
+      keyboardTopRef.current = event.endCoordinates.screenY;
       setTimeout(() => {
         if (restaurantSearchFocusedRef.current) {
-          const targetY = Math.max(0, restaurantDropdownYRef.current - SEARCH_FIELD_TOP_GUTTER);
-          scrollRef.current?.scrollTo({ y: targetY, animated: true });
+          scrollSearchInputAboveKeyboard(
+            restaurantSearchInputRef.current,
+            event.endCoordinates.screenY
+          );
           return;
         }
         if (dishSearchFocusedRef.current) {
-          const targetY = Math.max(0, dishDropdownYRef.current - SEARCH_FIELD_TOP_GUTTER);
-          scrollRef.current?.scrollTo({ y: targetY, animated: true });
+          scrollSearchInputAboveKeyboard(
+            dishSearchInputRef.current,
+            event.endCoordinates.screenY
+          );
         }
       }, 80);
     },
     onHide: () => {
       keyboardVisibleRef.current = false;
+      keyboardTopRef.current = null;
       restaurantSearchFocusedRef.current = false;
       dishSearchFocusedRef.current = false;
       hasNudgedRestaurantSearchRef.current = false;
@@ -655,31 +682,14 @@ export default function CameraDetailsScreen() {
 
   const ensureStoredImage = useCallback(async (authenticatedUserId: string) => {
     if (photoUri && (photoBase64 || photoUri.startsWith('file://'))) {
-      const { ext, contentType } = getImageContentType(photoUri);
-      const filePath = `${authenticatedUserId}/${draftSubmissionKeyRef.current}.${ext}`;
-      const bytes = photoBase64
-        ? (() => {
-            const binary = globalThis.atob
-              ? globalThis.atob(photoBase64)
-              : Buffer.from(photoBase64, 'base64').toString('binary');
-            const len = binary.length;
-            const rawBytes = new Uint8Array(len);
-            for (let i = 0; i < len; i += 1) rawBytes[i] = binary.charCodeAt(i);
-            return rawBytes.buffer;
-          })()
-        : await loadImageBytesFromUri(photoUri);
-      const upload = await supabase.storage
-        .from('dish-images')
-        .upload(filePath, bytes, {
-          contentType,
-          upsert: true,
-        });
-      if (upload.error) throw upload.error;
-      const { data: publicData } = supabase.storage.from('dish-images').getPublicUrl(filePath);
-      const publicUrl = publicData?.publicUrl ?? null;
-      setStoredImageUrl(publicUrl);
-      setStoredImagePath(filePath);
-      return { imageUrl: publicUrl, imagePath: filePath };
+      const optimized = await uploadOptimizedDishImage(
+        authenticatedUserId,
+        photoUri,
+        draftSubmissionKeyRef.current
+      );
+      setStoredImageUrl(optimized.imageUrl);
+      setStoredImagePath(optimized.imagePath);
+      return { imageUrl: optimized.imageUrl, imagePath: optimized.imagePath };
     }
 
     if (storedImageUrl || storedImagePath) {
@@ -849,6 +859,12 @@ export default function CameraDetailsScreen() {
           },
         ]}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+        automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
+        onScroll={(event) => {
+          scrollOffsetRef.current = event.nativeEvent.contentOffset.y;
+        }}
+        scrollEventThrottle={16}
       >
         <Pressable onPress={Keyboard.dismiss}>
         <View style={styles.headerRow}>
@@ -927,12 +943,7 @@ export default function CameraDetailsScreen() {
         />
 
         <View style={[styles.associationCard, !isRTL && styles.associationCardLtr]}>
-        <View
-          style={[styles.dropdownContainer, styles.associationField]}
-          onLayout={(event) => {
-            restaurantDropdownYRef.current = event.nativeEvent.layout.y;
-          }}
-        >
+        <View style={[styles.dropdownContainer, styles.associationField]}>
           <Pressable
             style={[styles.dropdownHeader, !isRTL && styles.dropdownHeaderLtr, lockSelection && styles.dropdownHeaderLocked]}
             onPress={() => {
@@ -970,6 +981,7 @@ export default function CameraDetailsScreen() {
                 <View style={[styles.searchRow, !isRTL && styles.searchRowLtr]}>
                   <Ionicons name="search" size={16} color={theme.colors.textMuted} />
                   <TextInput
+                    ref={restaurantSearchInputRef}
                     inputAccessoryViewID={KEYBOARD_DISMISS_ACCESSORY_ID}
                     style={[styles.searchInput, !isRTL && styles.searchInputLtr]}
                     placeholder={t('cameraSearchRestaurantPlaceholder')}
@@ -979,8 +991,7 @@ export default function CameraDetailsScreen() {
                     onFocus={() => {
                       restaurantSearchFocusedRef.current = true;
                       dishSearchFocusedRef.current = false;
-                      const targetY = Math.max(0, restaurantDropdownYRef.current - SEARCH_FIELD_TOP_GUTTER);
-                      scrollRef.current?.scrollTo({ y: targetY, animated: true });
+                      scrollSearchInputAboveKeyboard(restaurantSearchInputRef.current);
                     }}
                     onBlur={() => {
                       hasNudgedRestaurantSearchRef.current = false;
@@ -1118,12 +1129,7 @@ export default function CameraDetailsScreen() {
           )}
         </View>
 
-        <View
-          style={[styles.dropdownContainer, styles.associationField, styles.associationFieldLast]}
-          onLayout={(event) => {
-            dishDropdownYRef.current = event.nativeEvent.layout.y;
-          }}
-        >
+        <View style={[styles.dropdownContainer, styles.associationField, styles.associationFieldLast]}>
           <Pressable
             style={[styles.dropdownHeader, !isRTL && styles.dropdownHeaderLtr, lockSelection && styles.dropdownHeaderLocked]}
             onPress={() => {
@@ -1160,6 +1166,7 @@ export default function CameraDetailsScreen() {
                 <View style={[styles.searchRow, !isRTL && styles.searchRowLtr]}>
                   <Ionicons name="search" size={16} color={theme.colors.textMuted} />
                   <TextInput
+                    ref={dishSearchInputRef}
                     inputAccessoryViewID={KEYBOARD_DISMISS_ACCESSORY_ID}
                     style={[styles.searchInput, !isRTL && styles.searchInputLtr]}
                     placeholder={t('cameraSearchDishPlaceholder')}
@@ -1169,8 +1176,7 @@ export default function CameraDetailsScreen() {
                     onFocus={() => {
                       dishSearchFocusedRef.current = true;
                       restaurantSearchFocusedRef.current = false;
-                      const targetY = Math.max(0, dishDropdownYRef.current - SEARCH_FIELD_TOP_GUTTER);
-                      scrollRef.current?.scrollTo({ y: targetY, animated: true });
+                      scrollSearchInputAboveKeyboard(dishSearchInputRef.current);
                       if (hasNudgedDishSearchRef.current) return;
                       hasNudgedDishSearchRef.current = true;
                     }}
@@ -1718,8 +1724,9 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    fontSize: 14,
-    lineHeight: 18,
+    fontSize: 12.5,
+    lineHeight: 17,
+    fontFamily: theme.typography.regular,
     height: 26,
     paddingVertical: 0,
     includeFontPadding: false,

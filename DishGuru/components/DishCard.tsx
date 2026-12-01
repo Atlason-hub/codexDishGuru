@@ -20,6 +20,7 @@ import DefaultAvatar from './DefaultAvatar';
 import RatingValueRow from './RatingValueRow';
 import { theme } from '../lib/theme';
 import { useLocale } from '../lib/locale';
+import { getDishThumbnailPath } from '../lib/imageOptimization';
 
 const dishActionColor = '#C75D2C';
 
@@ -234,7 +235,8 @@ function DishCard({
                     {imageItem.image_url || imageItem.image_path ? (
                       <CachedLogo
                         uri={imageItem.image_url ?? imageItem.image_path ?? ''}
-                        imagePath={imageItem.image_path ?? null}
+                        imagePath={getDishThumbnailPath(imageItem.image_path) ?? imageItem.image_path ?? null}
+                        fallbackImagePath={getDishThumbnailPath(imageItem.image_path) ? imageItem.image_path ?? null : null}
                         style={styles.feedImage}
                         preferNative={preferNativeImage}
                       />
@@ -264,7 +266,8 @@ function DishCard({
               {currentItem?.image_url || currentItem?.image_path ? (
                 <CachedLogo
                   uri={currentItem.image_url ?? currentItem.image_path ?? ''}
-                  imagePath={currentItem.image_path ?? null}
+                  imagePath={getDishThumbnailPath(currentItem.image_path) ?? currentItem.image_path ?? null}
+                  fallbackImagePath={getDishThumbnailPath(currentItem.image_path) ? currentItem.image_path ?? null : null}
                   style={styles.feedImage}
                   preferNative={preferNativeImage}
                 />

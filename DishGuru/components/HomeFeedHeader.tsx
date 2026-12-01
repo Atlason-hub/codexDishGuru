@@ -1,8 +1,10 @@
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../lib/theme';
 import { publishHomeTab, type HomeTabKey } from '../lib/homeTabs';
 import GlassToggle from './GlassToggle';
+import type { HomeFeedSort } from '../lib/homeFeed';
 
 type Props = {
   isRTL: boolean;
@@ -18,11 +20,13 @@ type Props = {
   homeSearch: string;
   shouldShowMainTabs: boolean;
   activeHomeTab: HomeTabKey;
+  homeSort: HomeFeedSort;
   onBack: () => void;
   onHomeSearchChange: (value: string) => void;
   onHomeSearchSubmit: () => void;
   onHomeSearchClear: () => void;
   onSetActiveHomeTab: (tab: HomeTabKey) => void;
+  onHomeSortChange: (sort: HomeFeedSort) => void;
 };
 
 export default function HomeFeedHeader({
@@ -39,13 +43,54 @@ export default function HomeFeedHeader({
   homeSearch,
   shouldShowMainTabs,
   activeHomeTab,
+  homeSort,
   onBack,
   onHomeSearchChange,
   onHomeSearchSubmit,
   onHomeSearchClear,
   onSetActiveHomeTab,
+  onHomeSortChange,
 }: Props) {
+  const [sortOpen, setSortOpen] = useState(false);
   const shouldShowSkeleton = loading && !isRefreshing && !hasLoaded && !hasFeedItems;
+  const sortCriteria: {
+    key: 'date' | 'tasty' | 'filling';
+    label: string;
+    descending: HomeFeedSort;
+    ascending: HomeFeedSort;
+    descendingLabel: string;
+    ascendingLabel: string;
+  }[] = [
+    {
+      key: 'date',
+      label: t('homeSortDate'),
+      descending: 'newest',
+      ascending: 'oldest',
+      descendingLabel: t('homeSortNewest'),
+      ascendingLabel: t('homeSortOldest'),
+    },
+    {
+      key: 'tasty',
+      label: t('ratingTasty'),
+      descending: 'tasty-best',
+      ascending: 'tasty-worst',
+      descendingLabel: t('homeSortTastyBest'),
+      ascendingLabel: t('homeSortTastyWorst'),
+    },
+    {
+      key: 'filling',
+      label: t('ratingSize'),
+      descending: 'filling-best',
+      ascending: 'filling-worst',
+      descendingLabel: t('homeSortFillingBest'),
+      ascendingLabel: t('homeSortFillingWorst'),
+    },
+  ];
+  const showSort = shouldShowMainTabs && activeHomeTab === 'dishes';
+
+  useEffect(() => {
+    if (!showSort) setSortOpen(false);
+  }, [showSort]);
 
   return (
     <View style={styles.listHeader}>
@@ -78,23 +123,79 @@ export default function HomeFeedHeader({
         </View>
       ) : null}
       {!showFavoritesOnly ? (
-        <View style={[styles.homeSearchBox, !isRTL && styles.homeSearchBoxLtr]}>
-          <Ionicons name="search" size={16} color={theme.colors.accent} />
-          <TextInput
-            style={styles.homeSearchInput}
-            placeholder={t('homeSearchPlaceholder')}
-            placeholderTextColor={theme.colors.textMuted}
-            value={homeSearch}
-            onChangeText={onHomeSearchChange}
-            onSubmitEditing={onHomeSearchSubmit}
-            returnKeyType="search"
-            textAlign={isRTL ? 'right' : 'left'}
-          />
-          {homeSearch.trim().length > 0 ? (
-            <Pressable style={styles.homeSearchClear} onPress={onHomeSearchClear} hitSlop={6}>
-              <Ionicons name="close" size={16} color={theme.colors.textMuted} />
+        <View style={[styles.searchControls, !isRTL && styles.searchControlsLtr]}>
+          <View style={[styles.homeSearchBox, !isRTL && styles.homeSearchBoxLtr]}>
+            <Ionicons name="search" size={16} color={theme.colors.accent} />
+            <TextInput
+              style={styles.homeSearchInput}
+              placeholder={t('homeSearchPlaceholder')}
+              placeholderTextColor={theme.colors.textMuted}
+              value={homeSearch}
+              onChangeText={onHomeSearchChange}
+              onSubmitEditing={onHomeSearchSubmit}
+              returnKeyType="search"
+              textAlign={isRTL ? 'right' : 'left'}
+            />
+            {homeSearch.trim().length > 0 ? (
+              <Pressable style={styles.homeSearchClear} onPress={onHomeSearchClear} hitSlop={6}>
+                <Ionicons name="close" size={16} color={theme.colors.textMuted} />
+              </Pressable>
+            ) : null}
+          </View>
+          {showSort ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('homeSortTitle')}
+              style={[styles.sortButton, sortOpen && styles.sortButtonOpen]}
+              onPress={() => setSortOpen((value) => !value)}
+            >
+              <Ionicons name="options-outline" size={18} color={theme.colors.accent} />
+              {homeSort !== 'newest' ? <View style={styles.sortActiveDot} /> : null}
             </Pressable>
           ) : null}
+        </View>
+      ) : null}
+      {showSort && sortOpen ? (
+        <View style={styles.sortPanel}>
+          <View style={[styles.sortOptions, !isRTL && styles.sortOptionsLtr]}>
+            {sortCriteria.map((criterion) => {
+              const selected =
+                homeSort === criterion.descending || homeSort === criterion.ascending;
+              const ascending = homeSort === criterion.ascending;
+              return (
+                <Pressable
+                  key={criterion.key}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${criterion.label}: ${
+                    selected
+                      ? ascending
+                        ? criterion.ascendingLabel
+                        : criterion.descendingLabel
+                      : criterion.descendingLabel
+                  }`}
+                  style={[
+                    styles.sortChip,
+                    !isRTL && styles.sortChipLtr,
+                    selected && styles.sortChipSelected,
+                  ]}
+                  onPress={() => {
+                    onHomeSortChange(
+                      selected && !ascending ? criterion.ascending : criterion.descending
+                    );
+                  }}
+                >
+                  <Ionicons
+                    name={selected ? (ascending ? 'arrow-up' : 'arrow-down') : 'swap-vertical'}
+                    size={14}
+                    color={selected ? theme.colors.accent : theme.colors.textMuted}
+                  />
+                  <Text style={[styles.sortChipText, selected && styles.sortChipTextSelected]}>
+                    {criterion.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
       ) : null}
       {shouldShowMainTabs ? (
@@ -211,12 +312,21 @@ const styles = StyleSheet.create({
     height: 42,
     borderRadius: 999,
     backgroundColor: '#F3F3F3',
-    alignSelf: 'center',
-    width: '82%',
+    flex: 1,
     marginTop: 0,
     marginBottom: 0,
   },
   homeSearchBoxLtr: {
+    flexDirection: 'row',
+  },
+  searchControls: {
+    width: '88%',
+    alignSelf: 'center',
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    gap: 8,
+  },
+  searchControlsLtr: {
     flexDirection: 'row',
   },
   homeSearchInput: {
@@ -235,6 +345,74 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#E0E0E0',
     backgroundColor: theme.colors.white,
+  },
+  sortButton: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    backgroundColor: theme.colors.card,
+  },
+  sortButtonOpen: {
+    borderColor: theme.colors.accent,
+    backgroundColor: theme.colors.accentSoft,
+  },
+  sortActiveDot: {
+    position: 'absolute',
+    top: 7,
+    right: 7,
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: theme.colors.accent,
+  },
+  sortPanel: {
+    width: '88%',
+    alignSelf: 'center',
+    marginTop: 8,
+    padding: 10,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    backgroundColor: theme.colors.card,
+  },
+  sortOptions: {
+    flexDirection: 'row-reverse',
+    gap: 6,
+  },
+  sortOptionsLtr: {
+    flexDirection: 'row',
+  },
+  sortChip: {
+    flex: 1,
+    minHeight: 30,
+    paddingHorizontal: 10,
+    borderRadius: 15,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    backgroundColor: theme.colors.cardAlt,
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  sortChipLtr: {
+    flexDirection: 'row',
+  },
+  sortChipSelected: {
+    borderColor: theme.colors.accent,
+    backgroundColor: theme.colors.accentSoft,
+  },
+  sortChipText: {
+    color: theme.colors.textMuted,
+    fontFamily: theme.typography.medium,
+    fontSize: 11,
+  },
+  sortChipTextSelected: {
+    color: theme.colors.accent,
   },
   tabsSection: {
     marginTop: 10,

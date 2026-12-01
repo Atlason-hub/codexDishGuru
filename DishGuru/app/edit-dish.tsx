@@ -11,7 +11,6 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { Buffer } from 'buffer';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
@@ -22,7 +21,7 @@ import { theme } from '../lib/theme';
 import { scoreToStars, starsToScore } from '../lib/ratings';
 import EmojiRatingInput from '../components/EmojiRatingInput';
 import { showAppAlert } from '../lib/appDialog';
-import { getImageContentType, loadImageBytesFromUri } from '../lib/localImage';
+import { uploadOptimizedDishImage } from '../lib/imageOptimization';
 import { useLocale } from '../lib/locale';
 import AppHeader from '../components/AppHeader';
 import { KEYBOARD_DISMISS_ACCESSORY_ID } from '../components/KeyboardDismissAccessory';
@@ -159,38 +158,14 @@ export default function EditDishScreen() {
       setSaving(true);
       let imageUrl = dish.image_url;
       let imagePath = dish.image_path;
-      if (photoBase64 && photoUri) {
-        const { ext, contentType } = getImageContentType(photoUri);
-        const filePath = `${authenticatedUserId}/${Date.now()}.${ext}`;
-        const bytes = (() => {
-          const binary = globalThis.atob
-            ? globalThis.atob(photoBase64)
-            : Buffer.from(photoBase64, 'base64').toString('binary');
-          const len = binary.length;
-          const rawBytes = new Uint8Array(len);
-          for (let i = 0; i < len; i += 1) rawBytes[i] = binary.charCodeAt(i);
-          return rawBytes.buffer;
-        })();
-        const upload = await supabase.storage.from('dish-images').upload(filePath, bytes, {
-          contentType,
-          upsert: true,
-        });
-        if (upload.error) throw upload.error;
-        const { data: publicData } = supabase.storage.from('dish-images').getPublicUrl(filePath);
-        imageUrl = publicData?.publicUrl ?? imageUrl;
-        imagePath = filePath;
-      } else if (photoUri && photoUri.startsWith('file://')) {
-        const { ext, contentType } = getImageContentType(photoUri);
-        const filePath = `${authenticatedUserId}/${Date.now()}.${ext}`;
-        const bytes = await loadImageBytesFromUri(photoUri);
-        const upload = await supabase.storage.from('dish-images').upload(filePath, bytes, {
-          contentType,
-          upsert: true,
-        });
-        if (upload.error) throw upload.error;
-        const { data: publicData } = supabase.storage.from('dish-images').getPublicUrl(filePath);
-        imageUrl = publicData?.publicUrl ?? imageUrl;
-        imagePath = filePath;
+      if (photoUri && (photoBase64 || photoUri.startsWith('file://'))) {
+        const optimized = await uploadOptimizedDishImage(
+          authenticatedUserId,
+          photoUri,
+          `${Date.now()}`
+        );
+        imageUrl = optimized.imageUrl ?? imageUrl;
+        imagePath = optimized.imagePath;
       }
       const { data: updated, error } = await supabase
         .from('dish_associations')

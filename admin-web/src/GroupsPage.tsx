@@ -25,6 +25,7 @@ export default function GroupsPage() {
   const [streetId, setStreetId] = React.useState<number | null>(null);
   const [number, setNumber] = React.useState("");
   const [logoUrl, setLogoUrl] = React.useState<string>();
+  const [logoPreviewUrl, setLogoPreviewUrl] = React.useState<string>();
   const [logoFile, setLogoFile] = React.useState<File | null>(null);
   const [cities, setCities] = React.useState<CityOption[]>([]);
   const [streets, setStreets] = React.useState<StreetOption[]>([]);
@@ -59,7 +60,7 @@ export default function GroupsPage() {
   const reset = () => {
     setShowForm(false); setEditingId(null); setName(""); setJoinCode(makeCode()); setGroupKey(makeKey());
     setOrderVendor("10bis"); setCityName(""); setCityId(null); setStreet(""); setStreetId(null);
-    setNumber(""); setLogoUrl(undefined); setLogoFile(null); setCities([]); setStreets([]); setError(null);
+    setNumber(""); setLogoUrl(undefined); setLogoPreviewUrl(undefined); setLogoFile(null); setCities([]); setStreets([]); setError(null);
   };
 
   const save = async (event: React.FormEvent) => {
@@ -113,7 +114,7 @@ export default function GroupsPage() {
     setEditingId(group.id); setName(group.name); setJoinCode(group.joinCode); setGroupKey(group.groupKey);
     setOrderVendor(group.orderVendor); setCityName(group.cityName); setCityId(group.cityId);
     setStreet(group.street); setStreetId(group.streetId ?? null); setNumber(group.number);
-    setLogoUrl(group.logoUrl); setLogoFile(null); setShowForm(true); setError(null);
+    setLogoUrl(group.logoUrl); setLogoPreviewUrl(group.logoPreviewUrl ?? group.logoUrl); setLogoFile(null); setShowForm(true); setError(null);
   };
 
   const confirmDelete = async (event: React.FormEvent) => {
@@ -153,15 +154,15 @@ export default function GroupsPage() {
           <label className="field"><span>City</span><input list="group-cities" value={cityName} onChange={(e) => { setCityName(e.target.value); const match = cities.find((c) => c.Name === e.target.value); setCityId(match?.Id ?? null); setStreet(""); setStreetId(null); }} required /><datalist id="group-cities">{cities.map((c) => <option key={c.Id} value={c.Name} />)}</datalist></label>
           <label className="field"><span>Street</span><input list="group-streets" value={street} disabled={!cityId} onChange={(e) => { setStreet(e.target.value); const match = streets.find((s) => s.Name === e.target.value); setStreetId(match?.Id ?? null); }} required /><datalist id="group-streets">{streets.map((s) => <option key={s.Id} value={s.Name} />)}</datalist></label>
           <label className="field"><span>Number</span><input value={number} onChange={(e) => setNumber(e.target.value)} required /></label>
-          <label className="field logo-upload-field"><span>Logo</span><input type="file" accept="image/*" onChange={(e) => { const file = e.target.files?.[0] ?? null; setLogoFile(file); if (file) setLogoUrl(URL.createObjectURL(file)); }} /></label>
-          <div className="company-form-footer">{logoUrl && <div className="logo-preview"><img src={logoUrl} alt="Group logo preview" /></div>}<div className="form-actions company-form-actions"><button type="submit" disabled={saving}>{saving ? "Saving..." : editingId ? "Update Group" : "Add Group"}</button><button type="button" className="ghost" onClick={reset}>Cancel</button></div></div>
+          <label className="field logo-upload-field"><span>Logo</span><input type="file" accept="image/*" onChange={(e) => { const file = e.target.files?.[0] ?? null; setLogoFile(file); if (file) setLogoPreviewUrl(URL.createObjectURL(file)); }} /></label>
+          <div className="company-form-footer">{logoPreviewUrl && <div className="logo-preview"><img src={logoPreviewUrl} alt="Group logo preview" /></div>}<div className="form-actions company-form-actions"><button type="submit" disabled={saving}>{saving ? "Saving..." : editingId ? "Update Group" : "Add Group"}</button><button type="button" className="ghost" onClick={reset}>Cancel</button></div></div>
         </form>
       )}
       <div className="company-table-shell"><div className="company-table group-table">
         <div className="company-table-row company-table-header"><span>Group</span><span>#Users</span><span>Code</span><span>Vendor</span><span>Address</span><span>City</span><span>Created</span><span>Actions</span></div>
         {groups.length === 0 && <div className="company-table-empty muted">No code-based groups yet.</div>}
         {groups.map((group) => <article className="company-table-row company-table-item" key={group.id}>
-          <div className="company-cell company-company-cell" data-label="Group"><div className="company-identity"><div className="company-title"><strong>{group.name}</strong><span className="muted">Code group</span></div>{group.logoUrl ? <img className="logo-thumb" src={group.logoUrl} alt={`${group.name} logo`} /> : <div className="logo-thumb company-logo-fallback">Logo</div>}</div></div>
+          <div className="company-cell company-company-cell" data-label="Group"><div className="company-identity"><div className="company-title"><strong>{group.name}</strong><span className="muted">Code group</span></div>{group.logoPreviewUrl ? <img className="logo-thumb" src={group.logoPreviewUrl} alt={`${group.name} logo`} /> : <div className="logo-thumb company-logo-fallback">Logo</div>}</div></div>
           <div className="company-cell company-users-cell" data-label="#Users"><button type="button" className="users-count users-count-button" onClick={() => void openMembers(group)}>{group.usersCount}</button></div>
           <div className="company-cell group-code-cell" data-label="Code">{group.joinCode}</div>
           <div className="company-cell" data-label="Vendor"><span className="vendor-badge">{group.orderVendor}</span></div>

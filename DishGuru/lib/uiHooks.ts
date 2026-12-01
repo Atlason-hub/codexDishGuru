@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Keyboard, Platform, UIManager } from 'react-native';
+import { Keyboard, Platform, UIManager, type KeyboardEvent } from 'react-native';
 
 type KeyboardInsetOptions = {
   iosInset?: number;
   androidInset?: number;
-  onShow?: () => void;
+  onShow?: (event: KeyboardEvent) => void;
   onHide?: () => void;
 };
 
@@ -39,9 +39,9 @@ export const useKeyboardInset = ({
   const [keyboardInset, setKeyboardInset] = useState(0);
 
   useEffect(() => {
-    const showSub = Keyboard.addListener('keyboardDidShow', () => {
+    const showSub = Keyboard.addListener('keyboardDidShow', (event) => {
       setKeyboardInset(Platform.OS === 'android' ? androidInset : iosInset);
-      onShow?.();
+      onShow?.(event);
     });
     const hideSub = Keyboard.addListener('keyboardDidHide', () => {
       setKeyboardInset(0);

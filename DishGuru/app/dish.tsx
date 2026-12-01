@@ -31,6 +31,7 @@ import { showAppAlert, showAppDialog } from '../lib/appDialog';
 import { fetchCompanyIdForUser, fetchFavoritesMap, fetchOrderVendorForUser, fetchUserAvatarMaps, fetchVisibleDishes } from '../lib/appData';
 import { useLocale } from '../lib/locale';
 import { subscribeAvatarUpdates } from '../lib/avatarEvents';
+import { removeDishImageObjects } from '../lib/imageOptimization';
 
 type DishAssociation = {
   id: string;
@@ -213,7 +214,7 @@ export default function DishScreen() {
                 return;
               }
               if (dish.image_path) {
-                await supabase.storage.from('dish-images').remove([dish.image_path]);
+                await removeDishImageObjects(dish.image_path);
               }
               await supabase.from('dish_favorites').delete().eq('dish_association_id', dish.id);
               const { error } = await supabase

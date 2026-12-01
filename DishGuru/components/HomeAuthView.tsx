@@ -139,6 +139,27 @@ export default function HomeAuthView({
                 />
               </View>
             </View>
+            {showSignup ? (
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.fieldLabel, !isRTL && styles.fieldLabelLtr]}>
+                  {t('authGroupCode')}
+                </Text>
+                <View style={styles.inputRow}>
+                  <TextInput
+                    style={styles.inputField}
+                    autoCapitalize="characters"
+                    value={groupCode}
+                    onChangeText={onGroupCodeChange}
+                    placeholder={t('authGroupCodeOptional')}
+                    textAlign={isRTL ? 'right' : 'left'}
+                    autoCorrect={false}
+                    returnKeyType="next"
+                    selectionColor={theme.colors.accent}
+                    cursorColor={theme.colors.accent}
+                  />
+                </View>
+              </View>
+            ) : null}
             <View style={styles.fieldGroup}>
               <Text style={[styles.fieldLabel, !isRTL && styles.fieldLabelLtr]}>
                 {t('authPassword')}
@@ -191,28 +212,6 @@ export default function HomeAuthView({
                       color={theme.colors.textMuted}
                     />
                   </Pressable>
-                </View>
-              </View>
-            ) : null}
-            {showSignup ? (
-              <View style={styles.fieldGroup}>
-                <Text style={[styles.fieldLabel, !isRTL && styles.fieldLabelLtr]}>
-                  {t('authGroupCode')}
-                </Text>
-                <View style={styles.inputRow}>
-                  <TextInput
-                    style={styles.inputField}
-                    autoCapitalize="characters"
-                    value={groupCode}
-                    onChangeText={onGroupCodeChange}
-                    placeholder={t('authGroupCodeOptional')}
-                    textAlign={isRTL ? 'right' : 'left'}
-                    autoCorrect={false}
-                    returnKeyType="go"
-                    onSubmitEditing={onSignUp}
-                    selectionColor={theme.colors.accent}
-                    cursorColor={theme.colors.accent}
-                  />
                 </View>
               </View>
             ) : null}
@@ -364,10 +363,10 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-start',
     gap: 6,
     paddingHorizontal: 12,
-    marginBottom: 4,
+    marginBottom: 10,
   },
   authLanguageRowSignup: {
-    marginBottom: 0,
+    marginBottom: 8,
   },
   authLanguageRowLtr: {
     flexDirection: 'row',

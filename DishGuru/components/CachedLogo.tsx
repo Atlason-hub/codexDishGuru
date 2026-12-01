@@ -11,6 +11,7 @@ import { resolveDishImageUrl } from '../lib/dishImage';
 type Props = {
   uri: string;
   imagePath?: string | null;
+  fallbackImagePath?: string | null;
   style?: StyleProp<ImageStyle>;
   contentFit?: ImageContentFit;
   transition?: number | null;
@@ -24,6 +25,7 @@ type Props = {
 export default function CachedLogo({
   uri,
   imagePath = null,
+  fallbackImagePath = null,
   style,
   contentFit = 'cover',
   transition = 200,
@@ -33,24 +35,36 @@ export default function CachedLogo({
   preferNative = false,
   onError,
 }: Props) {
+  const [usingFallbackPath, setUsingFallbackPath] = useState(false);
+  const activeImagePath = usingFallbackPath ? fallbackImagePath : imagePath;
   const resolvedUri = useMemo(() => {
-    if (!imagePath) return uri;
-    return resolveDishImageUrl(uri, imagePath) ?? uri;
-  }, [imagePath, uri]);
+    if (!activeImagePath) return uri;
+    return resolveDishImageUrl(uri, activeImagePath) ?? uri;
+  }, [activeImagePath, uri]);
   const deterministicDishCacheKey = useMemo(
-    () => encodeURIComponent(imagePath ?? resolvedUri),
-    [imagePath, resolvedUri]
+    () => encodeURIComponent(activeImagePath ?? resolvedUri),
+    [activeImagePath, resolvedUri]
   );
-  const shouldUseSimpleIosDishImage = Platform.OS === 'ios' && Boolean(imagePath);
+  const shouldUseSimpleIosDishImage = Platform.OS === 'ios' && Boolean(activeImagePath);
   const [renderMode, setRenderMode] = useState<'expo' | 'native'>(
     shouldUseSimpleIosDishImage ? 'expo' : preferNative ? 'native' : 'expo'
   );
   const [attemptNonce, setAttemptNonce] = useState(0);
 
   useEffect(() => {
+    setUsingFallbackPath(false);
     setRenderMode(shouldUseSimpleIosDishImage ? 'expo' : preferNative ? 'native' : 'expo');
     setAttemptNonce(0);
-  }, [preferNative, resolvedUri, shouldUseSimpleIosDishImage]);
+  }, [fallbackImagePath, imagePath, preferNative, shouldUseSimpleIosDishImage, uri]);
+
+  const switchToOriginalImageFallback = () => {
+    if (!usingFallbackPath && fallbackImagePath) {
+      setUsingFallbackPath(true);
+      setAttemptNonce(0);
+      return true;
+    }
+    return false;
+  };
 
   const nativeResizeMode = useMemo<ImageResizeMode>(() => {
     switch (contentFit) {
@@ -98,6 +112,7 @@ export default function CachedLogo({
             setAttemptNonce(1);
             return;
           }
+          if (switchToOriginalImageFallback()) return;
           setAttemptNonce(0);
           setRenderMode('expo');
         }}
@@ -126,6 +141,7 @@ export default function CachedLogo({
           setAttemptNonce(1);
           return;
         }
+        if (switchToOriginalImageFallback()) return;
         if (shouldUseSimpleIosDishImage) {
           onError?.();
           return;

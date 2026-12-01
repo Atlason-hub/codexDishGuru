@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { fetchUserContext } from './userContext';
 
 const LOGO_CACHE_KEY = 'companyLogoCache';
 const SUPABASE_BASE = 'https://pcamdhbgjbsnfwicyiqa.supabase.co';
@@ -80,16 +81,33 @@ const normalizeLogo = (raw: string | null | undefined): LogoResult => {
   return { logoUrl: `${SUPABASE_BASE}/${raw}`, logoPath: raw };
 };
 
+const normalizeLogoProxyUrl = (raw: string): LogoResult | null => {
+  const proxyMarker = raw.indexOf('/api/logo?');
+  const relativeProxy = raw.startsWith('api/logo?');
+  if (proxyMarker === -1 && !relativeProxy) return null;
+
+  try {
+    const proxyValue = relativeProxy ? `/${raw}` : raw.slice(proxyMarker);
+    const proxyUrl = new URL(proxyValue, 'https://dishguru.local');
+    const objectPath = proxyUrl.searchParams.get('path');
+    if (!objectPath) return null;
+
+    // Older admin versions could save a proxy URL inside the path parameter.
+    const nestedProxy = normalizeLogoProxyUrl(objectPath);
+    if (nestedProxy) return nestedProxy;
+
+    const bucket = proxyUrl.searchParams.get('bucket') || 'company-logos';
+    return toPublicObjectUrl(bucket, objectPath.replace(/^\/+/, ''));
+  } catch {
+    return null;
+  }
+};
+
 const transformLogoUrl200 = (raw: string | null | undefined): LogoResult => {
   if (!raw) return { logoUrl: null, logoPath: null };
 
-  if (raw.includes('/api/logo?path=')) {
-    const pathParam = raw.split('path=').pop();
-    if (pathParam) {
-      const decodedPath = decodeURIComponent(pathParam);
-      return toPublicObjectUrl('company-logos', decodedPath);
-    }
-  }
+  const normalizedProxy = normalizeLogoProxyUrl(raw);
+  if (normalizedProxy) return normalizedProxy;
 
   const normalizedStorage = normalizeStorageUrl(raw);
   if (normalizedStorage) return normalizedStorage;
@@ -129,7 +147,7 @@ export const loadCachedLogo = async (cacheKey?: string | null): Promise<LogoResu
     if (!raw) return { logoUrl: null, logoPath: null };
     const parsed = JSON.parse(raw) as LogoResult;
     return {
-      logoUrl: parsed.logoUrl ? normalizeLogo(parsed.logoUrl).logoUrl : null,
+      logoUrl: parsed.logoUrl ? transformLogoUrl200(parsed.logoUrl).logoUrl : null,
       logoPath: parsed.logoPath,
     };
   } catch {
@@ -198,28 +216,6 @@ const toCompanyLogo = async (
   };
 };
 
-const fetchCompanyByDomain = async (domain: string | null) => {
-  if (!domain) return null;
-  const { data: company } = await supabase
-    .from('companies')
-    .select('id, domain, logo_url, order_vendor')
-    .ilike('domain', domain)
-    .eq('group_type', 'domain')
-    .limit(1)
-    .maybeSingle();
-  return (company as CompanyRow | null) ?? null;
-};
-
-const fetchCompanyById = async (companyId: string | null) => {
-  if (!companyId) return null;
-  const { data: company } = await supabase
-    .from('companies')
-    .select('id, domain, logo_url, order_vendor')
-    .eq('id', companyId)
-    .maybeSingle();
-  return (company as CompanyRow | null) ?? null;
-};
-
 export const resolveCompanyLogoForUser = async (
   userId: string | null,
   email: string | null
@@ -228,31 +224,25 @@ export const resolveCompanyLogoForUser = async (
     return emptyCompanyLogo(email);
   }
 
-  const { data: profile } = await supabase
-    .from('AppUsers')
-    .select('group_id,company_id,order_vendor_override')
-    .eq('user_id', userId)
-    .order('updated_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  const groupId = profile?.group_id ?? null;
-  if (groupId) {
-    const groupLogo = await toCompanyLogo(await fetchCompanyById(groupId), email, 'company_id', groupId);
-    return {
-      ...groupLogo,
-      orderVendor: profile?.order_vendor_override ?? groupLogo.orderVendor,
-    };
-  }
-
-  const domain = getEmailDomain(email);
-  const companyByDomain = await fetchCompanyByDomain(domain);
-  if (companyByDomain) {
-    return toCompanyLogo(companyByDomain, email, 'domain', null);
-  }
-
-  const appUserCompanyId = profile?.company_id ?? null;
-  const companyById = await fetchCompanyById(appUserCompanyId);
-  return toCompanyLogo(companyById, email, appUserCompanyId ? 'company_id' : 'none', appUserCompanyId);
+  const context = await fetchUserContext(userId, email);
+  const company: CompanyRow | null = context.company
+    ? {
+        id: context.company.id,
+        domain: context.company.domain,
+        logo_url: context.company.logoUrl,
+        order_vendor: context.company.orderVendor,
+      }
+    : null;
+  const matchedBy: CompanyLogo['matchedBy'] = context.groupId || context.companyId
+    ? 'company_id'
+    : company
+      ? 'domain'
+      : 'none';
+  const resolved = await toCompanyLogo(company, email, matchedBy, context.companyId);
+  return {
+    ...resolved,
+    orderVendor: context.orderVendorOverride ?? resolved.orderVendor,
+  };
 };
 
 export const primeSessionCompanyLogo = (
