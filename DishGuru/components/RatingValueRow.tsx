@@ -49,29 +49,29 @@ function RatingValueRow({
       {iconsContainer ?? (
         <Animated.View style={iconsWrapStyle}>
           <View style={[styles.starRow, isRTL && styles.starRowRtl]}>
-            {indices.map((idx) => (
-              <View
-                key={`${label}-${idx}`}
-                style={iconStyle}
-              >
-                <Image
-                  source={RATING_IMAGES[idx]}
-                  style={[
-                    styles.emojiIcon,
-                    isRTL ? styles.emojiIconRtl : styles.emojiIconLtr,
-                    { width: iconSize, height: iconSize },
-                    {
-                      transform: [
-                        { translateY: iconSize * RATING_IMAGE_BASELINE_OFFSETS[idx] },
-                        { scale: RATING_IMAGE_SCALES[idx] },
-                      ],
-                    },
-                    { opacity: selectedIndex === idx ? 1 : 0.38 },
-                  ]}
-                  resizeMode="contain"
-                />
-              </View>
-            ))}
+            {indices.map((idx) => {
+              const isSelected = selectedIndex === idx;
+              return (
+                <View key={`${label}-${idx}`} style={iconStyle}>
+                  <Image
+                    source={RATING_IMAGES[idx]}
+                    style={[
+                      styles.emojiIcon,
+                      isRTL ? styles.emojiIconRtl : styles.emojiIconLtr,
+                      { width: iconSize, height: iconSize },
+                      {
+                        transform: [
+                          { translateY: iconSize * RATING_IMAGE_BASELINE_OFFSETS[idx] },
+                          { scale: RATING_IMAGE_SCALES[idx] * (isSelected ? 1.2 : 1) },
+                        ],
+                      },
+                      { opacity: isSelected ? 1 : 0.38 },
+                    ]}
+                    resizeMode="contain"
+                  />
+                </View>
+              );
+            })}
           </View>
         </Animated.View>
       )}

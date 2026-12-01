@@ -898,7 +898,7 @@ const styles = StyleSheet.create({
     gap: 8,
     alignItems: 'flex-end',
     alignSelf: 'flex-end',
-    marginRight: 22,
+    marginRight: Platform.OS === 'ios' ? 8 : 22,
   },
   scoreRowLtr: {
     alignItems: 'flex-start',
@@ -938,7 +938,7 @@ const styles = StyleSheet.create({
     textAlign: 'right',
     alignSelf: 'center',
     lineHeight: 24,
-    paddingRight: 10,
+    paddingRight: Platform.OS === 'ios' ? 6 : 16,
   },
   scoreLabelLtr: {
     textAlign: 'left',

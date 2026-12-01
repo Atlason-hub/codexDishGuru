@@ -22,6 +22,7 @@ import { theme } from '../../lib/theme';
 import { scoreToStars, starsToScore } from '../../lib/ratings';
 import EmojiRatingInput from '../../components/EmojiRatingInput';
 import AppHeader from '../../components/AppHeader';
+import { KEYBOARD_DISMISS_ACCESSORY_ID } from '../../components/KeyboardDismissAccessory';
 import { showAppAlert } from '../../lib/appDialog';
 import { useLocale } from '../../lib/locale';
 import {
@@ -844,7 +845,7 @@ export default function CameraDetailsScreen() {
             paddingBottom:
               keyboardInset > 0
                 ? 24 + keyboardInset
-                : 120 + Math.max(insets.bottom, 12),
+                : 16,
           },
         ]}
         keyboardShouldPersistTaps="handled"
@@ -908,6 +909,7 @@ export default function CameraDetailsScreen() {
           </Pressable>
         </View>
         <TextInput
+          inputAccessoryViewID={KEYBOARD_DISMISS_ACCESSORY_ID}
           style={styles.reviewInput}
           placeholder={t('cameraReviewPlaceholder')}
           placeholderTextColor={theme.colors.textMuted}
@@ -968,6 +970,7 @@ export default function CameraDetailsScreen() {
                 <View style={[styles.searchRow, !isRTL && styles.searchRowLtr]}>
                   <Ionicons name="search" size={16} color={theme.colors.textMuted} />
                   <TextInput
+                    inputAccessoryViewID={KEYBOARD_DISMISS_ACCESSORY_ID}
                     style={[styles.searchInput, !isRTL && styles.searchInputLtr]}
                     placeholder={t('cameraSearchRestaurantPlaceholder')}
                     placeholderTextColor={theme.colors.textMuted}
@@ -1157,6 +1160,7 @@ export default function CameraDetailsScreen() {
                 <View style={[styles.searchRow, !isRTL && styles.searchRowLtr]}>
                   <Ionicons name="search" size={16} color={theme.colors.textMuted} />
                   <TextInput
+                    inputAccessoryViewID={KEYBOARD_DISMISS_ACCESSORY_ID}
                     style={[styles.searchInput, !isRTL && styles.searchInputLtr]}
                     placeholder={t('cameraSearchDishPlaceholder')}
                     placeholderTextColor={theme.colors.textMuted}
@@ -1323,9 +1327,14 @@ export default function CameraDetailsScreen() {
         </View>
 
         </Pressable>
-      </ScrollView>
-      {!pickerOpen ? (
-        <View style={[styles.saveFooter, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+        {!pickerOpen ? (
+        <View
+          style={[
+            styles.saveFooter,
+            styles.saveFooterInline,
+            { paddingBottom: Math.max(insets.bottom, 12) },
+          ]}
+        >
         {!canFinalizeSave ? (
           <Text style={styles.saveHintText}>{t('cameraAssociationRequiredToSave')}</Text>
         ) : null}
@@ -1364,6 +1373,7 @@ export default function CameraDetailsScreen() {
         </View>
         </View>
       ) : null}
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -1393,6 +1403,12 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.08,
     shadowRadius: 18,
     elevation: 8,
+  },
+  saveFooterInline: {
+    marginTop: 12,
+    marginHorizontal: -16,
+    shadowOpacity: 0,
+    elevation: 0,
   },
   saveHintText: {
     fontSize: 12,

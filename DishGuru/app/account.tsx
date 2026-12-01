@@ -475,54 +475,6 @@ export default function AccountScreen() {
             <Text style={styles.emailValue}>{email ?? ''}</Text>
           </View>
 
-          {vendorEligible ? (
-            <>
-              <View style={styles.divider} />
-              <View style={styles.vendorSection}>
-                <View style={[styles.vendorHeadingRow, !isRTL && styles.vendorHeadingRowLtr]}>
-                  <Ionicons name="bag-handle-outline" size={17} color={theme.colors.accent} />
-                  <View style={styles.vendorHeadingCopy}>
-                    <Text style={[styles.vendorTitle, !isRTL && styles.vendorTitleLtr]}>
-                      {t('accountOrderVendorTitle')}
-                    </Text>
-                    <Text style={[styles.vendorDescription, !isRTL && styles.vendorDescriptionLtr]}>
-                      {t('accountOrderVendorDescription')}
-                    </Text>
-                  </View>
-                </View>
-                <View style={[styles.vendorOptions, !isRTL && styles.vendorOptionsLtr]}>
-                  {[
-                    { value: null, label: `${t('accountOrderVendorDefault')} (${groupDefaultVendor ?? t('accountOrderVendorNone')})` },
-                    { value: '10bis', label: '10bis' },
-                    { value: 'Cibus', label: 'Cibus' },
-                    { value: 'Wolt', label: 'Wolt' },
-                  ].map((option) => {
-                    const selected = vendorOverride === option.value;
-                    return (
-                      <Pressable
-                        key={option.value ?? 'default'}
-                        style={[
-                          styles.vendorChip,
-                          selected && styles.vendorChipActive,
-                          savingVendor && styles.vendorChipDisabled,
-                        ]}
-                        disabled={savingVendor}
-                        onPress={() => void chooseVendor(option.value)}
-                      >
-                        {selected ? (
-                          <Ionicons name="checkmark-circle" size={15} color={theme.colors.accent} />
-                        ) : null}
-                        <Text style={[styles.vendorChipText, selected && styles.vendorChipTextActive]}>
-                          {option.label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
-            </>
-          ) : null}
-
           <View style={styles.divider} />
 
           <View style={styles.languageSection}>
@@ -562,6 +514,51 @@ export default function AccountScreen() {
               ))}
             </View>
           </View>
+
+          {vendorEligible ? (
+            <>
+              <View style={styles.divider} />
+              <View style={styles.vendorSection}>
+                <View style={[styles.vendorHeadingRow, !isRTL && styles.vendorHeadingRowLtr]}>
+                  <Ionicons name="bag-handle-outline" size={17} color={theme.colors.accent} />
+                  <View style={styles.vendorHeadingCopy}>
+                    <Text style={[styles.vendorTitle, !isRTL && styles.vendorTitleLtr]}>
+                      {t('accountOrderVendorTitle')}
+                    </Text>
+                  </View>
+                </View>
+                <View style={[styles.vendorOptions, !isRTL && styles.vendorOptionsLtr]}>
+                  {[
+                    { value: '10bis', label: '10bis' },
+                    { value: 'Cibus', label: 'Cibus' },
+                    { value: 'Wolt', label: 'Wolt' },
+                  ].map((option) => {
+                    const effectiveVendor = vendorOverride ?? groupDefaultVendor;
+                    const selected = effectiveVendor?.toLowerCase() === option.value.toLowerCase();
+                    return (
+                      <Pressable
+                        key={option.value}
+                        style={[
+                          styles.vendorChip,
+                          selected && styles.vendorChipActive,
+                          savingVendor && styles.vendorChipDisabled,
+                        ]}
+                        disabled={savingVendor}
+                        onPress={() => void chooseVendor(option.value)}
+                      >
+                        {selected ? (
+                          <Ionicons name="checkmark-circle" size={15} color={theme.colors.accent} />
+                        ) : null}
+                        <Text style={[styles.vendorChipText, selected && styles.vendorChipTextActive]}>
+                          {option.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            </>
+          ) : null}
 
           <View style={styles.divider} />
 
@@ -694,7 +691,10 @@ export default function AccountScreen() {
                       return;
                     }
                     const result = await ImagePicker.launchImageLibraryAsync({
-                      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+                      mediaTypes: ['images'],
+                      allowsEditing: false,
+                      allowsMultipleSelection: false,
+                      presentationStyle: ImagePicker.UIImagePickerPresentationStyle.FULL_SCREEN,
                       quality: 0.7,
                     });
                     if (result.canceled || !result.assets) return;
@@ -1091,15 +1091,6 @@ const styles = StyleSheet.create({
     textAlign: 'right',
   },
   vendorTitleLtr: {
-    textAlign: 'left',
-  },
-  vendorDescription: {
-    marginTop: 2,
-    color: theme.colors.textMuted,
-    fontSize: 11,
-    textAlign: 'right',
-  },
-  vendorDescriptionLtr: {
     textAlign: 'left',
   },
   vendorOptions: {

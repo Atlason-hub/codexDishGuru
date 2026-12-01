@@ -21,6 +21,9 @@ import {
 import { LocaleProvider, useLocale } from '../lib/locale';
 import { RATING_IMAGES } from '../lib/ratings';
 import { installGlobalErrorReporter, reportAppError } from '../lib/errorReporter';
+import KeyboardDismissAccessory, {
+  KEYBOARD_DISMISS_ACCESSORY_ID,
+} from '../components/KeyboardDismissAccessory';
 
 function AppShell() {
   useLocale();
@@ -50,6 +53,7 @@ function AppShell() {
         <Stack.Screen name="camera/details" options={{ headerShown: false }} />
       </Stack>
       <AppDialogHost />
+      <KeyboardDismissAccessory />
       <StatusBar style="dark" />
     </ThemeProvider>
   );
@@ -146,6 +150,11 @@ export default function RootLayout() {
           heeboFonts = null;
         }
 
+        const DefaultTextInput = TextInput as typeof TextInput & {
+          defaultProps?: { style?: unknown; inputAccessoryViewID?: string };
+        };
+        DefaultTextInput.defaultProps = DefaultTextInput.defaultProps ?? {};
+
         if (heeboFonts) {
           await Font.loadAsync({
             Heebo_400Regular: heeboFonts.Heebo_400Regular,
@@ -159,15 +168,12 @@ export default function RootLayout() {
             { fontFamily: 'Heebo_400Regular' },
             DefaultText.defaultProps.style,
           ];
-          const DefaultTextInput = TextInput as typeof TextInput & {
-            defaultProps?: { style?: unknown };
-          };
-          DefaultTextInput.defaultProps = DefaultTextInput.defaultProps ?? {};
           DefaultTextInput.defaultProps.style = [
             { fontFamily: 'Heebo_400Regular' },
             DefaultTextInput.defaultProps.style,
           ];
         }
+        DefaultTextInput.defaultProps.inputAccessoryViewID = KEYBOARD_DISMISS_ACCESSORY_ID;
       } finally {
         if (isMounted) {
           setFontsLoaded(true);

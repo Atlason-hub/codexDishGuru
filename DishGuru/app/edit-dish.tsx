@@ -25,6 +25,7 @@ import { showAppAlert } from '../lib/appDialog';
 import { getImageContentType, loadImageBytesFromUri } from '../lib/localImage';
 import { useLocale } from '../lib/locale';
 import AppHeader from '../components/AppHeader';
+import { KEYBOARD_DISMISS_ACCESSORY_ID } from '../components/KeyboardDismissAccessory';
 
 type DishAssociation = {
   id: string;
@@ -371,6 +372,7 @@ export default function EditDishScreen() {
             </View>
 
             <TextInput
+              inputAccessoryViewID={KEYBOARD_DISMISS_ACCESSORY_ID}
               style={styles.input}
               placeholder={t('cameraReviewPlaceholder')}
               placeholderTextColor="#9CA3AF"
