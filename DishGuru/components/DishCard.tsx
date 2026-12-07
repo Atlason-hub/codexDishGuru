@@ -21,6 +21,7 @@ import RatingValueRow from './RatingValueRow';
 import { theme } from '../lib/theme';
 import { useLocale } from '../lib/locale';
 import { getDishThumbnailPath } from '../lib/imageOptimization';
+import { formatDisplayDate } from '../lib/dateFormatting';
 
 const dishActionColor = '#C75D2C';
 
@@ -127,7 +128,7 @@ function DishCard({
       (!currentItem.user_id || !currentUserId || currentItem.user_id !== currentUserId)
   );
   const formattedDate = useMemo(
-    () => (currentItem?.created_at ? new Date(currentItem.created_at).toLocaleDateString() : ''),
+    () => formatDisplayDate(currentItem?.created_at),
     [currentItem?.created_at]
   );
   const effectiveReviewStackCount = Math.max(reviewStackCount ?? 0, items.length);
@@ -324,8 +325,6 @@ function DishCard({
                 accessibilityRole="button"
                 accessibilityLabel={isRTL ? 'הוספה למועדפים' : 'Add to favorites'}
                 hitSlop={12}
-                onStartShouldSetResponder={() => true}
-                onStartShouldSetResponderCapture={() => true}
                 onPress={() => {
                   if (currentItem?.id) {
                     onToggleFavorite?.(currentItem.id);

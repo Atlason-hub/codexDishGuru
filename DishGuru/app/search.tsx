@@ -306,6 +306,7 @@ export default function SearchScreen() {
   const [currentUserEmail, setCurrentUserEmail] = useState<string | null>(null);
   const [restaurantDropdownOpen, setRestaurantDropdownOpen] = useState(false);
   const [dishDropdownOpen, setDishDropdownOpen] = useState(false);
+  const [showRestaurantFirstHint, setShowRestaurantFirstHint] = useState(false);
   const [restaurantQuery, setRestaurantQuery] = useState('');
   const [dishQuery, setDishQuery] = useState('');
   const [loading, setLoading] = useState(false);
@@ -339,6 +340,12 @@ export default function SearchScreen() {
 
   const trimmedRestaurant = debouncedRestaurant.trim();
   const trimmedDish = debouncedDish.trim();
+
+  useEffect(() => {
+    if (mode !== 'api' || selectedApiRestaurantId) {
+      setShowRestaurantFirstHint(false);
+    }
+  }, [mode, selectedApiRestaurantId]);
 
   useEffect(() => {
     let mounted = true;
@@ -781,7 +788,7 @@ export default function SearchScreen() {
               <Ionicons name="search" size={16} color={theme.colors.textMuted} />
               <TextInput
                 style={styles.searchInput}
-                placeholder={t('searchRestaurantPlaceholder')}
+                placeholder={t('cameraSearchRestaurantPlaceholder')}
                 placeholderTextColor={theme.colors.textMuted}
                 value={restaurantQuery}
                 onChangeText={(text) => {
@@ -897,20 +904,11 @@ export default function SearchScreen() {
                           if (mode === 'api') {
                             setSelectedApiRestaurantId(item.item.RestaurantId);
                             setSelectedApiRestaurantName(item.item.RestaurantName ?? '');
-                            setRestaurantQuery(item.item.RestaurantName ?? '');
-                            setDishQuery('');
-                            setRestaurantDropdownOpen(false);
-                            setDishDropdownOpen(true);
-                            return;
                           }
+                          setRestaurantQuery(item.item.RestaurantName ?? '');
+                          setDishQuery('');
                           setRestaurantDropdownOpen(false);
-                          router.push({
-                            pathname: '/restaurant',
-                            params: {
-                              restaurantId: String(item.item.RestaurantId ?? ''),
-                              restaurantName: item.item.RestaurantName ?? '',
-                            },
-                          });
+                          setDishDropdownOpen(true);
                         }}
                       >
                         <Text style={[styles.dropdownItemText, !isRTL && styles.dropdownItemTextLtr]}>
@@ -925,7 +923,7 @@ export default function SearchScreen() {
               <View style={[styles.dropdownLoadingRow, !isRTL && styles.dropdownLoadingRowLtr]}>
                 <ActivityIndicator size="small" color={theme.colors.textMuted} />
                 <Text style={[styles.dropdownLoadingText, !isRTL && styles.dropdownLoadingTextLtr]}>
-                  מחפש מסעדות…
+                  {t('searchSearchingRestaurants')}
                 </Text>
               </View>
             ) : (
@@ -941,10 +939,14 @@ export default function SearchScreen() {
         <Pressable
           style={[styles.dropdownHeader, !isRTL && styles.dropdownHeaderLtr]}
           onPress={() => {
+            if (mode === 'api' && !selectedApiRestaurantId) {
+              setShowRestaurantFirstHint(true);
+              return;
+            }
+            setShowRestaurantFirstHint(false);
             LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
             setDishDropdownOpen((prev) => !prev);
           }}
-          disabled={mode === 'api' && !selectedApiRestaurantId}
         >
           <View style={[styles.dropdownTitleWrap, !isRTL && styles.dropdownTitleWrapLtr]}>
             <View style={[styles.dropdownTypeIcon, Boolean(dishQuery.trim()) && styles.dropdownTypeIconSelected]}>
@@ -957,12 +959,7 @@ export default function SearchScreen() {
                 !dishQuery.trim() && styles.dropdownPlaceholder,
               ]}
             >
-              {dishQuery.trim() ||
-                (mode === 'api'
-                  ? !selectedApiRestaurantId
-                    ? t('searchChooseRestaurantFirst')
-                    : t('searchDishPrompt')
-                  : t('searchDishPrompt'))}
+              {dishQuery.trim() || t('cameraDishPickerPlaceholder')}
             </Text>
           </View>
           <View style={styles.chevronCircle}>
@@ -973,13 +970,18 @@ export default function SearchScreen() {
             />
           </View>
         </Pressable>
+        {showRestaurantFirstHint && mode === 'api' && !selectedApiRestaurantId ? (
+          <Text style={[styles.associationHint, !isRTL && styles.associationHintLtr]}>
+            {t('cameraChooseRestaurantFirst')}
+          </Text>
+        ) : null}
         {dishDropdownOpen ? (
           <View style={styles.dropdownList}>
             <View style={[styles.searchRow, !isRTL && styles.searchRowLtr]}>
               <Ionicons name="search" size={16} color={theme.colors.textMuted} />
               <TextInput
                 style={styles.searchInput}
-                placeholder={t('searchDishPlaceholder')}
+                placeholder={t('cameraSearchDishPlaceholder')}
                 placeholderTextColor={theme.colors.textMuted}
                 value={dishQuery}
                 onChangeText={setDishQuery}
@@ -1007,7 +1009,7 @@ export default function SearchScreen() {
               <View style={[styles.dropdownLoadingRow, !isRTL && styles.dropdownLoadingRowLtr]}>
                 <ActivityIndicator size="small" color={theme.colors.textMuted} />
                 <Text style={[styles.dropdownLoadingText, !isRTL && styles.dropdownLoadingTextLtr]}>
-                  טוען מנות…
+                  {t('cameraLoadingDishes')}
                 </Text>
               </View>
             ) : mode === 'api' && apiMenuRows.length > 0 ? (
@@ -1208,10 +1210,10 @@ export default function SearchScreen() {
                   )}
                 </View>
               </>
-            ) : mode === 'db' && loading && trimmedDish.length > 0 ? (
+            ) : mode === 'db' && loading && (trimmedDish.length > 0 || trimmedRestaurant.length > 0) ? (
               <View style={styles.dropdownLoadingRow}>
                 <ActivityIndicator size="small" color={theme.colors.textMuted} />
-                <Text style={styles.dropdownLoadingText}>מחפש מנות…</Text>
+                <Text style={styles.dropdownLoadingText}>{t('searchSearchingDishes')}</Text>
               </View>
             ) : (
               <Text style={styles.dropdownEmpty}>
@@ -1337,6 +1339,18 @@ const styles = StyleSheet.create({
   dropdownHeaderLtr: {
     flexDirection: 'row',
   },
+  associationHint: {
+    paddingTop: 6,
+    paddingHorizontal: 12,
+    paddingBottom: 2,
+    fontSize: 12,
+    fontFamily: theme.typography.medium,
+    color: theme.colors.accent,
+    textAlign: 'right',
+  },
+  associationHintLtr: {
+    textAlign: 'left',
+  },
   dropdownText: {
     fontSize: 15,
     fontFamily: theme.typography.semibold,
@@ -1387,10 +1401,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row-reverse',
     alignItems: 'center',
     gap: 6,
-    height: 36,
+    height: 32,
+    maxHeight: 32,
     margin: 7,
-    paddingHorizontal: 10,
-    paddingVertical: 2,
+    paddingHorizontal: 9,
+    paddingVertical: 1,
     borderWidth: 1,
     borderColor: theme.colors.border,
     borderRadius: 10,
@@ -1403,9 +1418,13 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    fontSize: 14,
-    height: 28,
+    fontSize: 12.5,
+    lineHeight: 17,
+    fontFamily: theme.typography.regular,
+    height: 26,
     paddingVertical: 0,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
     color: theme.colors.text,
     textAlign: 'right',
   },
@@ -1496,20 +1515,20 @@ const styles = StyleSheet.create({
   dropdownControlButton: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingHorizontal: 7,
+    paddingVertical: 4,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.30)',
     backgroundColor: 'rgba(255,248,242,0.70)',
-    minWidth: 88,
+    minWidth: 58,
   },
   dropdownControlButtonActive: {
     borderColor: 'rgba(244,135,34,0.40)',
     backgroundColor: 'rgba(255,241,224,0.96)',
   },
   dropdownControlText: {
-    fontSize: 10,
+    fontSize: 9,
     fontFamily: theme.typography.semibold,
     color: theme.colors.textMuted,
   },
@@ -1517,7 +1536,7 @@ const styles = StyleSheet.create({
     color: theme.colors.accent,
   },
   dropdownItem: {
-    paddingVertical: 11,
+    paddingVertical: 10,
     paddingHorizontal: 12,
     borderBottomWidth: 1,
     borderBottomColor: '#F3F4F6',

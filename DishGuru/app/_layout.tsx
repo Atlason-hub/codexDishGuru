@@ -4,11 +4,9 @@ import 'react-native-reanimated';
 
 import {
   AppState,
-  Keyboard,
   LogBox,
   Text,
   TextInput,
-  TouchableWithoutFeedback,
   View,
 } from 'react-native';
 import { Asset } from 'expo-asset';
@@ -38,34 +36,32 @@ function AppShell() {
 
   return (
     <ThemeProvider value={DefaultTheme}>
-      <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
-        <View style={{ flex: 1 }}>
-          <Stack
-            screenOptions={{
-              header: () => <AppHeader />,
-              animationDuration: 0,
-              animation: 'none',
-              fullScreenGestureEnabled: false,
-              animationMatchesGesture: false,
-            }}
-          >
-            <Stack.Screen name="index" options={{ headerShown: false }} />
-            <Stack.Screen name="auth-callback" options={{ headerShown: false, animation: 'none' }} />
-            <Stack.Screen name="reset-password" options={{ headerShown: false, animation: 'none' }} />
-            <Stack.Screen name="restaurant" options={{ animation: 'none' }} />
-            <Stack.Screen name="dish" options={{ animation: 'none' }} />
-            <Stack.Screen name="search" options={{ headerShown: false, animation: 'none' }} />
-            <Stack.Screen name="edit-dish" options={{ headerShown: false, animation: 'none' }} />
-            <Stack.Screen name="account" options={{ headerShown: false, animation: 'none' }} />
-            <Stack.Screen name="my-dishes" options={{ headerShown: false, animation: 'none' }} />
-            <Stack.Screen name="camera" options={{ headerShown: false }} />
-            <Stack.Screen name="camera/result" options={{ headerShown: false }} />
-            <Stack.Screen name="camera/details" options={{ headerShown: false }} />
-          </Stack>
-          <AppDialogHost />
-          <KeyboardDismissAccessory />
-        </View>
-      </TouchableWithoutFeedback>
+      <View style={{ flex: 1 }}>
+        <Stack
+          screenOptions={{
+            header: () => <AppHeader />,
+            animationDuration: 0,
+            animation: 'none',
+            fullScreenGestureEnabled: false,
+            animationMatchesGesture: false,
+          }}
+        >
+          <Stack.Screen name="index" options={{ headerShown: false }} />
+          <Stack.Screen name="auth-callback" options={{ headerShown: false, animation: 'none' }} />
+          <Stack.Screen name="reset-password" options={{ headerShown: false, animation: 'none' }} />
+          <Stack.Screen name="restaurant" options={{ animation: 'none' }} />
+          <Stack.Screen name="dish" options={{ animation: 'none' }} />
+          <Stack.Screen name="search" options={{ headerShown: false, animation: 'none' }} />
+          <Stack.Screen name="edit-dish" options={{ headerShown: false, animation: 'none' }} />
+          <Stack.Screen name="account" options={{ headerShown: false, animation: 'none' }} />
+          <Stack.Screen name="my-dishes" options={{ headerShown: false, animation: 'none' }} />
+          <Stack.Screen name="camera" options={{ headerShown: false }} />
+          <Stack.Screen name="camera/result" options={{ headerShown: false }} />
+          <Stack.Screen name="camera/details" options={{ headerShown: false }} />
+        </Stack>
+        <AppDialogHost />
+        <KeyboardDismissAccessory />
+      </View>
       <StatusBar style="dark" />
     </ThemeProvider>
   );

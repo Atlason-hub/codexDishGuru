@@ -631,6 +631,7 @@ export default function RestaurantsTab({
     <>
       <ScrollView
         contentContainerStyle={styles.content}
+        keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl

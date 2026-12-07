@@ -2168,6 +2168,7 @@ export default function HomeScreen() {
               windowSize={5}
               removeClippedSubviews
               showsVerticalScrollIndicator={false}
+              keyboardDismissMode="on-drag"
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={[
                 styles.feedContent,

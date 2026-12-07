@@ -5,6 +5,7 @@ import CachedLogo from './CachedLogo';
 import { DishAssociationDraft } from '../lib/appData';
 import { theme } from '../lib/theme';
 import { useLocale } from '../lib/locale';
+import { formatDisplayDate } from '../lib/dateFormatting';
 
 type DraftDishCardProps = {
   draft: DishAssociationDraft;
@@ -20,9 +21,7 @@ export default function DraftDishCard({
   onPreviewImage,
 }: DraftDishCardProps) {
   const { isRTL, t } = useLocale();
-  const createdAt = draft.created_at
-    ? new Date(draft.created_at).toLocaleDateString()
-    : '';
+  const createdAt = formatDisplayDate(draft.created_at);
 
   return (
     <View style={styles.card}>

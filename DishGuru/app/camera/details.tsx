@@ -347,6 +347,7 @@ export default function CameraDetailsScreen() {
   const [selectedRestaurantCuisine, setSelectedRestaurantCuisine] = useState<string | null>(null);
   const [dishCategories, setDishCategories] = useState<DishCategory[]>([]);
   const [dishDropdownOpen, setDishDropdownOpen] = useState(false);
+  const [showRestaurantFirstHint, setShowRestaurantFirstHint] = useState(false);
   const [dishSearch, setDishSearch] = useState('');
   const [selectedDish, setSelectedDish] = useState<DishItem | null>(null);
   const [menuLoading, setMenuLoading] = useState(false);
@@ -374,6 +375,15 @@ export default function CameraDetailsScreen() {
   const hasRequiredRatings = tastyScore > 0 && fillingScore > 0;
   const canFinalizeSave =
     hasDisplayImage && Boolean(selectedName?.trim() && selectedDish?.name.trim()) && hasRequiredRatings;
+  const saveRequirementHint = !hasDisplayImage
+    ? t('cameraTakePhotoFirst')
+    : !selectedName?.trim()
+      ? t('cameraChooseRestaurant')
+      : !selectedDish?.name.trim()
+        ? t('cameraChooseDish')
+        : !hasRequiredRatings
+          ? t('cameraRateDish')
+          : null;
   const canSaveDraft = hasDisplayImage && !disableDrafts;
   const pickerOpen = dropdownOpen || dishDropdownOpen;
 
@@ -384,6 +394,12 @@ export default function CameraDetailsScreen() {
       ? `draft-${draftIdParam}`
       : `draft-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
   }, [draftIdParam, photoUri, photoBase64]);
+
+  useEffect(() => {
+    if (selectedRestaurantId) {
+      setShowRestaurantFirstHint(false);
+    }
+  }, [selectedRestaurantId]);
 
   useEffect(() => {
     let mounted = true;
@@ -928,7 +944,7 @@ export default function CameraDetailsScreen() {
           inputAccessoryViewID={KEYBOARD_DISMISS_ACCESSORY_ID}
           style={styles.reviewInput}
           placeholder={t('cameraReviewPlaceholder')}
-          placeholderTextColor={theme.colors.textMuted}
+          placeholderTextColor="rgba(122, 45, 16, 0.42)"
           multiline
           textAlign="right"
           value={reviewText}
@@ -1135,19 +1151,22 @@ export default function CameraDetailsScreen() {
             onPress={() => {
               if (lockSelection) return;
               Keyboard.dismiss();
+              if (!selectedRestaurantId) {
+                setShowRestaurantFirstHint(true);
+                return;
+              }
+              setShowRestaurantFirstHint(false);
               setDropdownOpen(false);
               setDishDropdownOpen(!dishDropdownOpen);
             }}
-            disabled={loading || !selectedRestaurantId || lockSelection}
+            disabled={loading || lockSelection}
           >
             <View style={[styles.dropdownTitleWrap, !isRTL && styles.dropdownTitleWrapLtr]}>
               <View style={[styles.dropdownTypeIcon, selectedDish && styles.dropdownTypeIconSelected]}>
                 <Ionicons name="fast-food-outline" size={17} color={theme.colors.accent} />
               </View>
               <Text style={[styles.dropdownText, !selectedDish && styles.dropdownPlaceholder]}>
-                {!selectedRestaurantId
-                  ? t('cameraChooseRestaurantFirst')
-                  : selectedDish?.name ?? t('searchDishPrompt')}
+                {selectedDish?.name ?? t('cameraDishPickerPlaceholder')}
               </Text>
             </View>
             {!lockSelection ? (
@@ -1160,6 +1179,11 @@ export default function CameraDetailsScreen() {
               </View>
             ) : null}
           </Pressable>
+          {showRestaurantFirstHint && !selectedRestaurantId ? (
+            <Text style={[styles.associationHint, !isRTL && styles.associationHintLtr]}>
+              {t('cameraChooseRestaurantFirst')}
+            </Text>
+          ) : null}
           {dishDropdownOpen && !lockSelection && (
             <View style={styles.dropdownList}>
               <View style={[styles.dropdownToolbar, !isRTL && styles.dropdownToolbarLtr]}>
@@ -1341,8 +1365,8 @@ export default function CameraDetailsScreen() {
             { paddingBottom: Math.max(insets.bottom, 12) },
           ]}
         >
-        {!canFinalizeSave ? (
-          <Text style={styles.saveHintText}>{t('cameraAssociationRequiredToSave')}</Text>
+        {saveRequirementHint ? (
+          <Text style={styles.saveHintText}>{saveRequirementHint}</Text>
         ) : null}
         <View style={[styles.footerActionsRow, !isRTL && styles.footerActionsRowLtr]}>
         {!disableDrafts ? (
@@ -1611,6 +1635,18 @@ const styles = StyleSheet.create({
   },
   dropdownHeaderLocked: {
     opacity: 0.9,
+  },
+  associationHint: {
+    paddingTop: 6,
+    paddingHorizontal: 12,
+    paddingBottom: 2,
+    fontSize: 12,
+    fontFamily: theme.typography.medium,
+    color: theme.colors.accent,
+    textAlign: 'right',
+  },
+  associationHintLtr: {
+    textAlign: 'left',
   },
   dropdownText: {
     fontSize: 15,
