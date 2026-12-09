@@ -1161,6 +1161,11 @@ h1 {
     box-shadow: 0 12px 24px rgba(15, 23, 42, 0.08);
   }
 
+  /* The desktop group grid has a more specific selector, so reset it explicitly. */
+  .group-table .company-table-item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .company-cell {
     display: grid;
     grid-template-columns: minmax(82px, 0.34fr) minmax(0, 1fr);
@@ -1174,6 +1179,11 @@ h1 {
   .company-cell:last-child {
     padding-bottom: 0;
     border-bottom: 0;
+  }
+
+  .company-company-cell {
+    grid-template-columns: 1fr;
+    gap: 0.5rem;
   }
 
   .reports-table {
@@ -1230,17 +1240,43 @@ h1 {
   }
 
   .company-identity {
-    grid-template-columns: minmax(0, 1fr) 60px;
+    grid-template-columns: minmax(0, 1fr) 64px;
     align-items: center;
+    gap: 0.75rem;
   }
 
-  .company-company-cell .company-identity,
+  .company-company-cell::before,
+  .company-company-cell .company-identity {
+    grid-column: 1;
+  }
+
   .company-actions-cell .row-actions,
   .report-image-cell > *,
   .report-dish-cell > *,
   .report-stack-cell > *,
   .report-actions-cell > * {
     grid-column: 2;
+  }
+
+  .company-title strong,
+  .company-title .muted {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+  }
+
+  .company-title strong {
+    font-size: 1.05rem;
+    line-height: 1.3;
+  }
+
+  .group-code-cell {
+    overflow-wrap: anywhere;
+  }
+
+  .company-users-cell {
+    justify-self: stretch;
   }
 
   .row {
