@@ -1394,4 +1394,8 @@ h1 {
   .reports-item > div {
     grid-template-columns: 72px minmax(0, 1fr);
   }
+
+  .company-company-cell {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
