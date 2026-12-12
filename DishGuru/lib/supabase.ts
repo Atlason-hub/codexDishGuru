@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type Session } from '@supabase/supabase-js';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Buffer } from 'buffer';
 
@@ -15,6 +15,7 @@ const authStorage = typeof window === 'undefined' ? serverStorage : AsyncStorage
 export const SUPABASE_URL = 'https://pcamdhbgjbsnfwicyiqa.supabase.co';
 export const SUPABASE_ANON_KEY = 'sb_publishable_7JyR16-ZDFnkOPYMHZrczA_oE10ympy';
 const expectedJwtIssuer = `${SUPABASE_URL}/auth/v1`;
+const authStorageKey = 'sb-pcamdhbgjbsnfwicyiqa-auth-token';
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: {
@@ -61,10 +62,39 @@ const rawSignOut = supabase.auth.signOut.bind(supabase.auth);
 const rawRefreshSession = supabase.auth.refreshSession.bind(supabase.auth);
 
 let invalidSessionRecoveryPromise: Promise<void> | null = null;
+let lastKnownSession: Session | null = null;
+
+const rememberSession = (session: Session | null | undefined) => {
+  if (session === null) {
+    lastKnownSession = null;
+    return;
+  }
+  if (session && sessionMatchesCurrentProject(session)) {
+    lastKnownSession = session;
+  }
+};
+
+const readPersistedSession = async () => {
+  if (lastKnownSession) return lastKnownSession;
+
+  try {
+    const stored = await authStorage.getItem(authStorageKey);
+    if (!stored) return null;
+    const session = JSON.parse(stored) as Session;
+    if (!session?.access_token || !session?.refresh_token || !sessionMatchesCurrentProject(session)) {
+      return null;
+    }
+    lastKnownSession = session;
+    return session;
+  } catch {
+    return null;
+  }
+};
 
 const recoverInvalidStoredSession = async () => {
   if (!invalidSessionRecoveryPromise) {
     invalidSessionRecoveryPromise = (async () => {
+      lastKnownSession = null;
       try {
         await supabase.auth.stopAutoRefresh().catch(() => {});
         await rawSignOut({ scope: 'local' });
@@ -94,6 +124,34 @@ const emptyRefreshSessionResult = {
   error: null,
 } as Awaited<ReturnType<typeof rawRefreshSession>>;
 
+const fallbackSessionResult = async () => {
+  const session = await readPersistedSession();
+  return {
+    data: { session },
+    error: null,
+  } as Awaited<ReturnType<typeof rawGetSession>>;
+};
+
+const fallbackUserResult = async () => {
+  const session = await readPersistedSession();
+  return {
+    data: { user: session?.user ?? null },
+    error: null,
+  } as Awaited<ReturnType<typeof rawGetUser>>;
+};
+
+const fallbackRefreshResult = async (currentSession?: { refresh_token: string } | null) => {
+  const session =
+    currentSession && 'access_token' in currentSession
+      ? (currentSession as Session)
+      : await readPersistedSession();
+  rememberSession(session);
+  return {
+    data: { session, user: session?.user ?? null },
+    error: null,
+  } as Awaited<ReturnType<typeof rawRefreshSession>>;
+};
+
 supabase.auth.getSession = (async () => {
   try {
     const result = await rawGetSession();
@@ -105,6 +163,10 @@ supabase.auth.getSession = (async () => {
       await recoverInvalidStoredSession();
       return emptySessionResult;
     }
+    if (isTransientNetworkError(result.error?.message)) {
+      return fallbackSessionResult();
+    }
+    rememberSession(result.data.session);
     return result;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -113,7 +175,7 @@ supabase.auth.getSession = (async () => {
       return emptySessionResult;
     }
     if (isTransientNetworkError(message)) {
-      return emptySessionResult;
+      return fallbackSessionResult();
     }
     throw error;
   }
@@ -130,6 +192,9 @@ supabase.auth.getUser = (async (jwt?: string) => {
       await recoverInvalidStoredSession();
       return emptyUserResult;
     }
+    if (isTransientNetworkError(result.error?.message)) {
+      return fallbackUserResult();
+    }
     return result;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -138,7 +203,7 @@ supabase.auth.getUser = (async (jwt?: string) => {
       return emptyUserResult;
     }
     if (isTransientNetworkError(message)) {
-      return emptyUserResult;
+      return fallbackUserResult();
     }
     throw error;
   }
@@ -151,6 +216,10 @@ supabase.auth.refreshSession = (async (currentSession) => {
       await recoverInvalidStoredSession();
       return emptyRefreshSessionResult;
     }
+    if (isTransientNetworkError(result.error?.message)) {
+      return fallbackRefreshResult(currentSession);
+    }
+    rememberSession(result.data.session);
     return result;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -159,11 +228,19 @@ supabase.auth.refreshSession = (async (currentSession) => {
       return emptyRefreshSessionResult;
     }
     if (isTransientNetworkError(message)) {
-      return emptyRefreshSessionResult;
+      return fallbackRefreshResult(currentSession);
     }
     throw error;
   }
 }) as typeof supabase.auth.refreshSession;
+
+supabase.auth.signOut = (async (options) => {
+  const result = await rawSignOut(options);
+  if (!result.error) {
+    lastKnownSession = null;
+  }
+  return result;
+}) as typeof supabase.auth.signOut;
 
 export async function clearInvalidStoredSession() {
   try {
