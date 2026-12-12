@@ -1682,7 +1682,17 @@ export default function HomeScreen() {
       setAuthError(null);
       const normalizedGroupCode = groupCode.trim().toUpperCase();
       let companyMatch: { id: string } | null = null;
-      if (!normalizedGroupCode) {
+      if (normalizedGroupCode) {
+        const { data: isValidGroupCode, error: groupCodeError } = await supabase.rpc(
+          'is_valid_group_code',
+          { p_code: normalizedGroupCode }
+        );
+        if (groupCodeError) throw groupCodeError;
+        if (!isValidGroupCode) {
+          setAuthError(t('authGroupCodeInvalid'));
+          return;
+        }
+      } else {
         const { data, error: companyError } = await supabase.from('companies').select('id').ilike('domain', domainPart).eq('group_type', 'domain').limit(1).maybeSingle();
         if (companyError) throw companyError;
         companyMatch = data;

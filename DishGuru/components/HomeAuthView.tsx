@@ -1,4 +1,6 @@
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useRef } from 'react';
+import { ActivityIndicator, findNodeHandle, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import type { ScrollViewInstance, TextInputInstance } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../lib/theme';
 
@@ -63,6 +65,27 @@ export default function HomeAuthView({
   onBackToSignIn,
   onBrowseGuest,
 }: Props) {
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const emailRef = useRef<TextInputInstance>(null);
+  const groupCodeRef = useRef<TextInputInstance>(null);
+  const passwordRef = useRef<TextInputInstance>(null);
+  const confirmPasswordRef = useRef<TextInputInstance>(null);
+
+  const revealInput = useCallback((input: TextInputInstance | null) => {
+    const scrollToInput = () => {
+      const inputHandle = findNodeHandle(input);
+      if (!inputHandle) return;
+      scrollRef.current?.scrollResponderScrollNativeHandleToKeyboard(
+        inputHandle,
+        Platform.OS === 'android' ? 120 : 96,
+        true
+      );
+    };
+
+    requestAnimationFrame(scrollToInput);
+    setTimeout(scrollToInput, Platform.OS === 'android' ? 280 : 140);
+  }, []);
+
   return (
     <KeyboardAvoidingView
       style={styles.authKeyboardAvoiding}
@@ -70,11 +93,12 @@ export default function HomeAuthView({
       keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 0}
     >
       <ScrollView
+        ref={scrollRef}
         style={styles.authScroll}
         contentContainerStyle={styles.authScrollContent}
-        keyboardShouldPersistTaps="always"
-        keyboardDismissMode="interactive"
-        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+        automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
         showsVerticalScrollIndicator={false}
         bounces={false}
       >
@@ -123,6 +147,7 @@ export default function HomeAuthView({
               </Text>
               <View style={styles.inputRow}>
                 <TextInput
+                  ref={emailRef}
                   style={[styles.inputField, styles.emailInputField]}
                   autoCapitalize="none"
                   keyboardType="email-address"
@@ -136,6 +161,7 @@ export default function HomeAuthView({
                   autoComplete="email"
                   selectionColor={theme.colors.accent}
                   cursorColor={theme.colors.accent}
+                  onFocus={() => revealInput(emailRef.current)}
                 />
               </View>
             </View>
@@ -146,6 +172,7 @@ export default function HomeAuthView({
                 </Text>
                 <View style={styles.inputRow}>
                   <TextInput
+                    ref={groupCodeRef}
                     style={styles.inputField}
                     autoCapitalize="characters"
                     value={groupCode}
@@ -156,6 +183,7 @@ export default function HomeAuthView({
                     returnKeyType="next"
                     selectionColor={theme.colors.accent}
                     cursorColor={theme.colors.accent}
+                    onFocus={() => revealInput(groupCodeRef.current)}
                   />
                 </View>
               </View>
@@ -166,6 +194,7 @@ export default function HomeAuthView({
               </Text>
               <View style={styles.inputRow}>
                 <TextInput
+                  ref={passwordRef}
                   style={styles.inputFieldPassword}
                   placeholder=""
                   secureTextEntry={!showPass}
@@ -178,6 +207,7 @@ export default function HomeAuthView({
                   textAlign="left"
                   selectionColor={theme.colors.accent}
                   cursorColor={theme.colors.accent}
+                  onFocus={() => revealInput(passwordRef.current)}
                 />
                 <Pressable style={styles.eyeButton} onPress={onToggleShowPass}>
                   <Ionicons
@@ -195,6 +225,7 @@ export default function HomeAuthView({
                 </Text>
                 <View style={styles.inputRow}>
                   <TextInput
+                    ref={confirmPasswordRef}
                     style={styles.inputFieldPassword}
                     placeholder=""
                     secureTextEntry={!showConfirmPass}
@@ -204,6 +235,7 @@ export default function HomeAuthView({
                     textAlign="left"
                     selectionColor={theme.colors.accent}
                     cursorColor={theme.colors.accent}
+                    onFocus={() => revealInput(confirmPasswordRef.current)}
                   />
                   <Pressable style={styles.eyeButton} onPress={onToggleShowConfirmPass}>
                     <Ionicons
