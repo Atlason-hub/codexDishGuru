@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const GUEST_MODE_KEY = 'dishguru_guest_mode:v1';
 let guestModeMemoryValue: boolean | null = null;
+const listeners = new Set<(enabled: boolean) => void>();
 
 export const loadGuestMode = async () => {
   if (guestModeMemoryValue != null) {
@@ -18,6 +19,7 @@ export const loadGuestMode = async () => {
 
 export const setGuestModeEnabled = async (enabled: boolean) => {
   guestModeMemoryValue = enabled;
+  listeners.forEach((listener) => listener(enabled));
   try {
     if (enabled) {
       await AsyncStorage.setItem(GUEST_MODE_KEY, '1');
@@ -27,4 +29,11 @@ export const setGuestModeEnabled = async (enabled: boolean) => {
   } catch {
     // Ignore guest mode persistence failures and fall back to default auth behavior.
   }
+};
+
+export const subscribeGuestMode = (listener: (enabled: boolean) => void) => {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
 };

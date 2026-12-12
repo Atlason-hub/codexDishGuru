@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   KeyboardAvoidingView,
@@ -83,7 +83,9 @@ export default function AccountScreen() {
   const [avatarOffset, setAvatarOffset] = useState({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(MIN_ZOOM);
   const dragStart = useRef({ x: 0, y: 0 });
-  const zoomStart = useRef(MIN_ZOOM);
+  const avatarOffsetRef = useRef({ x: 0, y: 0 });
+  const avatarInteractionEnabledRef = useRef(false);
+  const clampOffsetRef = useRef((value: { x: number; y: number }) => value);
   const authUserIdRef = useRef<string | null>(null);
   const scaleToCover = pendingAsset
     ? Math.max(FRAME_SIZE / pendingAsset.width, FRAME_SIZE / pendingAsset.height)
@@ -91,18 +93,24 @@ export default function AccountScreen() {
   const scaleFactor = scaleToCover * zoom;
   const displayWidth = pendingAsset ? pendingAsset.width * scaleFactor : FRAME_SIZE;
   const displayHeight = pendingAsset ? pendingAsset.height * scaleFactor : FRAME_SIZE;
-  const extraDragAllowance = pendingAsset ? FRAME_SIZE * 0.55 : 0;
 
   useEffect(() => {
     setAvatarLoadFailed(false);
   }, [avatarUrl]);
-  const maxOffsetX = Math.max(FRAME_SIZE * 0.35, (displayWidth - FRAME_SIZE) / 2 + extraDragAllowance);
-  const maxOffsetY = Math.max(FRAME_SIZE * 0.35, (displayHeight - FRAME_SIZE) / 2 + extraDragAllowance);
+  const maxOffsetX = Math.max(0, (displayWidth - FRAME_SIZE) / 2);
+  const maxOffsetY = Math.max(0, (displayHeight - FRAME_SIZE) / 2);
 
-  const clampOffset = (value: { x: number; y: number }) => ({
-    x: Math.min(maxOffsetX, Math.max(-maxOffsetX, value.x)),
-    y: Math.min(maxOffsetY, Math.max(-maxOffsetY, value.y)),
-  });
+  const clampOffset = useCallback(
+    (value: { x: number; y: number }) => ({
+      x: Math.min(maxOffsetX, Math.max(-maxOffsetX, value.x)),
+      y: Math.min(maxOffsetY, Math.max(-maxOffsetY, value.y)),
+    }),
+    [maxOffsetX, maxOffsetY]
+  );
+
+  avatarOffsetRef.current = avatarOffset;
+  avatarInteractionEnabledRef.current = Boolean(tempAvatarUrl);
+  clampOffsetRef.current = clampOffset;
 
   const getErrorMessage = useCallback((error: unknown) => {
     if (error instanceof Error) return error.message;
@@ -310,31 +318,52 @@ export default function AccountScreen() {
     }
   }, [currentUserId, deletingAccount, email, redirectingOut, routeToLoggedOutHome, saving]);
 
-  const panResponder = PanResponder.create({
-    onStartShouldSetPanResponder: () => Boolean(tempAvatarUrl),
-    onMoveShouldSetPanResponder: () => Boolean(tempAvatarUrl),
-    onStartShouldSetPanResponderCapture: () => Boolean(tempAvatarUrl),
-    onMoveShouldSetPanResponderCapture: () => Boolean(tempAvatarUrl),
-    onPanResponderGrant: () => {
-      dragStart.current = avatarOffset;
-      zoomStart.current = zoom;
-    },
-    onPanResponderMove: (_evt, gesture) => {
-      const next = {
-        x: dragStart.current.x + gesture.dx,
-        y: dragStart.current.y + gesture.dy,
-      };
-      setAvatarOffset(clampOffset(next));
-    },
-    onPanResponderRelease: (_evt, gesture) => {
-      const next = {
-        x: dragStart.current.x + gesture.dx,
-        y: dragStart.current.y + gesture.dy,
-      };
-      setAvatarOffset(clampOffset(next));
-    },
-    onPanResponderTerminationRequest: () => false,
-  });
+  const panResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => avatarInteractionEnabledRef.current,
+        onMoveShouldSetPanResponder: () => avatarInteractionEnabledRef.current,
+        onStartShouldSetPanResponderCapture: () => avatarInteractionEnabledRef.current,
+        onMoveShouldSetPanResponderCapture: () => avatarInteractionEnabledRef.current,
+        onPanResponderGrant: () => {
+          dragStart.current = avatarOffsetRef.current;
+        },
+        onPanResponderMove: (_evt, gesture) => {
+          const next = clampOffsetRef.current({
+            x: dragStart.current.x + gesture.dx,
+            y: dragStart.current.y + gesture.dy,
+          });
+          avatarOffsetRef.current = next;
+          setAvatarOffset(next);
+        },
+        onPanResponderRelease: (_evt, gesture) => {
+          const next = clampOffsetRef.current({
+            x: dragStart.current.x + gesture.dx,
+            y: dragStart.current.y + gesture.dy,
+          });
+          avatarOffsetRef.current = next;
+          setAvatarOffset(next);
+        },
+        onPanResponderTerminate: (_evt, gesture) => {
+          const next = clampOffsetRef.current({
+            x: dragStart.current.x + gesture.dx,
+            y: dragStart.current.y + gesture.dy,
+          });
+          avatarOffsetRef.current = next;
+          setAvatarOffset(next);
+        },
+        onPanResponderTerminationRequest: () => false,
+      }),
+    []
+  );
+
+  useEffect(() => {
+    setAvatarOffset((current) => {
+      const next = clampOffset(current);
+      avatarOffsetRef.current = next;
+      return next.x === current.x && next.y === current.y ? current : next;
+    });
+  }, [clampOffset]);
 
   useEffect(() => {
     let mounted = true;

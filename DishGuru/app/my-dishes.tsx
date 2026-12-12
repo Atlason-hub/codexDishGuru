@@ -634,6 +634,16 @@ export default function MyDishesScreen() {
         }
         renderItem={renderMyDish}
       />
+      {currentUserId && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('cameraTakeDishPhoto')}
+          style={({ pressed }) => [styles.cameraFab, pressed && styles.cameraFabPressed]}
+          onPress={() => router.push('/camera')}
+        >
+          <Ionicons name="camera" size={38} color={theme.colors.white} />
+        </Pressable>
+      )}
       <AvatarPreviewModal
         visible={avatarPreviewOpen}
         avatarUrl={avatarPreviewUrl}
@@ -736,6 +746,25 @@ const styles = StyleSheet.create({
   },
   cardSeparator: {
     height: 16,
+  },
+  cameraFab: {
+    position: 'absolute',
+    right: 18,
+    bottom: 94,
+    width: 84,
+    height: 84,
+    borderRadius: 42,
+    backgroundColor: '#C75D2C',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000000',
+    shadowOpacity: 0.24,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 10,
+  },
+  cameraFabPressed: {
+    transform: [{ scale: 0.96 }],
   },
   centered: {
     paddingVertical: 20,

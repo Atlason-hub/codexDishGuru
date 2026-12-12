@@ -2,8 +2,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../lib/theme';
-import { publishHomeTab, type HomeTabKey } from '../lib/homeTabs';
-import GlassToggle from './GlassToggle';
+import type { HomeTabKey } from '../lib/homeTabs';
 import type { HomeFeedSort } from '../lib/homeFeed';
 
 type Props = {
@@ -25,7 +24,6 @@ type Props = {
   onHomeSearchChange: (value: string) => void;
   onHomeSearchSubmit: () => void;
   onHomeSearchClear: () => void;
-  onSetActiveHomeTab: (tab: HomeTabKey) => void;
   onHomeSortChange: (sort: HomeFeedSort) => void;
 };
 
@@ -48,7 +46,6 @@ export default function HomeFeedHeader({
   onHomeSearchChange,
   onHomeSearchSubmit,
   onHomeSearchClear,
-  onSetActiveHomeTab,
   onHomeSortChange,
 }: Props) {
   const [sortOpen, setSortOpen] = useState(false);
@@ -196,21 +193,6 @@ export default function HomeFeedHeader({
               );
             })}
           </View>
-        </View>
-      ) : null}
-      {shouldShowMainTabs ? (
-        <View style={styles.tabsSection}>
-          <GlassToggle
-            isRTL={isRTL}
-            selectedIndex={activeHomeTab === 'dishes' ? 0 : 1}
-            dishesLabel={t('homeTabDishes')}
-            restaurantsLabel={t('homeTabRestaurants')}
-            onTabChange={(selectedIndex) => {
-              const nextTab: HomeTabKey = selectedIndex === 0 ? 'dishes' : 'restaurants';
-              publishHomeTab(nextTab);
-              onSetActiveHomeTab(nextTab);
-            }}
-          />
         </View>
       ) : null}
       {shouldShowSkeleton ? (
@@ -413,8 +395,5 @@ const styles = StyleSheet.create({
   },
   sortChipTextSelected: {
     color: theme.colors.accent,
-  },
-  tabsSection: {
-    marginTop: 10,
   },
 });

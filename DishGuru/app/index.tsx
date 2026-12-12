@@ -15,7 +15,7 @@ import AvatarPreviewModal from '../components/AvatarPreviewModal';
 import AppHeader from '../components/AppHeader';
 import HomeAuthView from '../components/HomeAuthView';
 import HomeFeedHeader from '../components/HomeFeedHeader';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../lib/supabase';
@@ -67,7 +67,12 @@ import {
 import { showAppAlert, showAppDialog } from '../lib/appDialog';
 import { getLegalUrl, useLocale } from '../lib/locale';
 import { loadGuestMode, setGuestModeEnabled } from '../lib/guestMode';
-import { publishHomeTab, subscribeHomeTab, type HomeTabKey } from '../lib/homeTabs';
+import {
+  getCurrentHomeTab,
+  publishHomeTab,
+  subscribeHomeTab,
+  type HomeTabKey,
+} from '../lib/homeTabs';
 import { subscribeAvatarUpdates } from '../lib/avatarEvents';
 import { getPendingLocalLogout, setPendingLocalLogout, subscribePendingLocalLogout } from '../lib/logoutGate';
 import { clearUserSessionArtifacts } from '../lib/sessionCleanup';
@@ -183,7 +188,6 @@ const fetchBootstrapUserAvatarMaps = async (userIds: string[], accessToken?: str
 
 export default function HomeScreen() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const { isRTL, locale, setLocale, t } = useLocale();
   const params = useLocalSearchParams();
   const homeTabParam = typeof params.homeTab === 'string' ? params.homeTab : '';
@@ -204,7 +208,6 @@ export default function HomeScreen() {
   const [authLoading, setAuthLoading] = useState(false);
   const [forceLoggedOut, setForceLoggedOut] = useState(false);
   const [pendingLocalLogout, setPendingLocalLogoutState] = useState(getPendingLocalLogout());
-  const [homeHeaderMenuOpenKey, setHomeHeaderMenuOpenKey] = useState(0);
   const [homeHeaderMenuVisible, setHomeHeaderMenuVisible] = useState(false);
   const [homeSearch, setHomeSearch] = useState('');
   const [homeSort, setHomeSort] = useState<HomeFeedSort>('newest');
@@ -245,7 +248,11 @@ export default function HomeScreen() {
   } | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [debouncedHomeSearch, setDebouncedHomeSearch] = useState('');
-  const [activeHomeTab, setActiveHomeTab] = useState<HomeTabKey>('dishes');
+  const [activeHomeTab, setActiveHomeTab] = useState<HomeTabKey>(() =>
+    homeTabParam === 'restaurants' || homeTabParam === 'dishes'
+      ? homeTabParam
+      : getCurrentHomeTab()
+  );
   const [hasVisitedRestaurantsTab, setHasVisitedRestaurantsTab] = useState(false);
   const appStateRef = useRef(AppState.currentState);
   const dishAssociationsCountRef = useRef(0);
@@ -1945,7 +1952,6 @@ export default function HomeScreen() {
       onHomeSearchChange={setHomeSearch}
       onHomeSearchSubmit={handleHomeSearchSubmit}
       onHomeSearchClear={() => setHomeSearch('')}
-      onSetActiveHomeTab={setActiveHomeTab}
       onHomeSortChange={(nextSort) => {
         setHomeSort(nextSort);
         listRef.current?.scrollToOffset({ offset: 0, animated: true });
@@ -2035,49 +2041,6 @@ export default function HomeScreen() {
     ]
   );
 
-  const openHomeHeaderMenu = useCallback(() => {
-    setHomeHeaderMenuOpenKey((value) => value + 1);
-    setHomeHeaderMenuVisible(true);
-  }, []);
-
-  const goHomeFromHeader = useCallback(() => {
-    const isHomeRouteWithoutFilters =
-      !showFavoritesOnly &&
-      !showRestaurantOnly;
-    const isPlainHomeRoute =
-      isHomeRouteWithoutFilters &&
-      activeHomeTab === 'dishes' &&
-      !homeSearch.trim();
-
-    publishHomeTab('dishes');
-    setActiveHomeTab('dishes');
-    setHomeSearch('');
-    setDebouncedHomeSearch('');
-    listRef.current?.scrollToOffset({ offset: 0, animated: false });
-    scrollYRef.current = 0;
-
-    if (isPlainHomeRoute) {
-      return;
-    }
-
-    // When we're already on the root home route, switching back to the dishes tab
-    // should stay in-place instead of forcing a route replacement. The extra
-    // replace() is the most likely release-only crash trigger from restaurants.
-    if (isHomeRouteWithoutFilters) {
-      return;
-    }
-
-    router.replace({
-      pathname: '/',
-      params: {
-        refresh: String(Date.now()),
-        headerSync: String(Date.now()),
-        guestMode: isGuestMode ? '1' : '0',
-        homeTab: 'dishes',
-      },
-    });
-  }, [activeHomeTab, homeSearch, isGuestMode, router, showFavoritesOnly, showRestaurantOnly]);
-
   return (
     <SafeAreaView
       style={[styles.container, !isAuthenticated && !isGuestMode && styles.containerAuth]}
@@ -2090,8 +2053,6 @@ export default function HomeScreen() {
         isGuestModeOverride={isGuestMode}
         currentUserIdOverride={currentUserId}
         currentUserEmailOverride={currentUserEmail}
-        forceMenuOpenKey={homeHeaderMenuOpenKey}
-        externalTouchHandling
         menuVisibleOverride={homeHeaderMenuVisible}
         onMenuVisibleChange={setHomeHeaderMenuVisible}
       />
@@ -2292,53 +2253,6 @@ export default function HomeScreen() {
         onClose={() => setLegalModal(null)}
       />
       </View>
-      {(isAuthenticated || isGuestMode) ? (
-        <View
-          pointerEvents="box-none"
-          style={[
-            styles.homeHeaderTouchOverlay,
-            { top: 0, height: insets.top + 64 },
-          ]}
-        >
-          <View style={[styles.homeHeaderTouchRow, { paddingTop: insets.top + 6 }]}>
-            <View style={styles.homeHeaderTouchEdge}>
-              {isRTL ? (
-                <Pressable
-                  style={styles.homeHeaderTouchButton}
-                  hitSlop={20}
-                  onPress={() => router.push('/search')}
-                />
-              ) : (
-                <Pressable
-                  style={styles.homeHeaderTouchButton}
-                  hitSlop={20}
-                  onPress={openHomeHeaderMenu}
-                />
-              )}
-            </View>
-            <Pressable
-              style={styles.homeHeaderTouchCenter}
-              hitSlop={20}
-              onPress={goHomeFromHeader}
-            />
-            <View style={styles.homeHeaderTouchEdge}>
-              {isRTL ? (
-                <Pressable
-                  style={styles.homeHeaderTouchButton}
-                  hitSlop={20}
-                  onPress={openHomeHeaderMenu}
-                />
-              ) : (
-                <Pressable
-                  style={styles.homeHeaderTouchButton}
-                  hitSlop={20}
-                  onPress={() => router.push('/search')}
-                />
-              )}
-            </View>
-          </View>
-        </View>
-      ) : null}
     </SafeAreaView>
   );
 }
@@ -2354,35 +2268,6 @@ const styles = StyleSheet.create({
   },
   screenBody: {
     flex: 1,
-  },
-  homeHeaderTouchOverlay: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    zIndex: 1000,
-    elevation: 1000,
-  },
-  homeHeaderTouchRow: {
-    height: '100%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-  },
-  homeHeaderTouchEdge: {
-    width: 56,
-    minHeight: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  homeHeaderTouchCenter: {
-    flex: 1,
-    minHeight: 48,
-    marginHorizontal: 8,
-  },
-  homeHeaderTouchButton: {
-    width: 44,
-    height: 44,
   },
   header: {
     height: 56,
@@ -2791,9 +2676,6 @@ const styles = StyleSheet.create({
     gap: 0,
     paddingTop: 15,
     paddingBottom: 15,
-  },
-  tabsSection: {
-    marginTop: 12,
   },
   tabsRow: {
     flexDirection: 'row-reverse',

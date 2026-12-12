@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
-import { useGlobalSearchParams, usePathname, useRouter } from 'expo-router';
+import { useFocusEffect, useGlobalSearchParams, usePathname, useRouter } from 'expo-router';
 import { getCurrentAuthUser, SUPABASE_ANON_KEY, SUPABASE_URL, supabase } from '../lib/supabase';
 import {
   cacheScopedLogo,
@@ -39,6 +39,12 @@ import { showAppAlert } from '../lib/appDialog';
 import { subscribeAvatarUpdates } from '../lib/avatarEvents';
 import { setPendingLocalLogout } from '../lib/logoutGate';
 import { clearUserSessionArtifacts } from '../lib/sessionCleanup';
+import {
+  getBottomNavigationAnchor,
+  publishHeaderMenuVisibility,
+  subscribeBottomNavigationAnchor,
+  subscribeHeaderMenuOpen,
+} from '../lib/headerMenu';
 
 let lastKnownCompanyLogoUrl: string | null = null;
 const guestHeaderIcon = require('../assets/images/guest-header-icon.png');
@@ -53,8 +59,6 @@ type AppHeaderProps = {
   isGuestModeOverride?: boolean;
   currentUserIdOverride?: string | null;
   currentUserEmailOverride?: string | null;
-  forceMenuOpenKey?: number;
-  externalTouchHandling?: boolean;
   menuVisibleOverride?: boolean;
   onMenuVisibleChange?: (visible: boolean) => void;
 };
@@ -66,8 +70,6 @@ export default function AppHeader({
   isGuestModeOverride,
   currentUserIdOverride,
   currentUserEmailOverride,
-  forceMenuOpenKey = 0,
-  externalTouchHandling = false,
   menuVisibleOverride,
   onMenuVisibleChange,
 }: AppHeaderProps = {}) {
@@ -105,6 +107,7 @@ export default function AppHeader({
   const [feedbackSending, setFeedbackSending] = useState(false);
   const [logoLoadFailed, setLogoLoadFailed] = useState(false);
   const [pendingDraftCount, setPendingDraftCount] = useState(0);
+  const [menuAnchorBottom, setMenuAnchorBottom] = useState(getBottomNavigationAnchor);
   const [sessionLogo, setSessionLogo] = useState<ReturnType<typeof getSessionCompanyLogoSnapshot>>(
     getSessionCompanyLogoSnapshot()
   );
@@ -422,17 +425,9 @@ export default function AppHeader({
     });
   }, [effectiveCurrentUserId]);
 
-  useEffect(() => {
-    if (!forceMenuOpenKey) return;
-    if (isMenuControlled) {
-      onMenuVisibleChange?.(true);
-      return;
-    }
-    setMenuVisible(true);
-  }, [forceMenuOpenKey, isMenuControlled, onMenuVisibleChange]);
-
   const setResolvedMenuVisible = useCallback(
     (visible: boolean) => {
+      publishHeaderMenuVisibility(visible);
       if (isMenuControlled) {
         onMenuVisibleChange?.(visible);
         return;
@@ -441,6 +436,18 @@ export default function AppHeader({
     },
     [isMenuControlled, onMenuVisibleChange]
   );
+
+  useFocusEffect(
+    useCallback(
+      () =>
+        subscribeHeaderMenuOpen(() => {
+          setResolvedMenuVisible(true);
+        }),
+      [setResolvedMenuVisible]
+    )
+  );
+
+  useEffect(() => subscribeBottomNavigationAnchor(setMenuAnchorBottom), []);
 
   const signOut = async () => {
     setPendingLocalLogout(true);
@@ -606,27 +613,6 @@ export default function AppHeader({
     });
   };
 
-  const openMenu = () => {
-    setResolvedMenuVisible(true);
-  };
-
-  const renderHeaderIconFrame = (iconName: 'menu' | 'search', size: number, showBadge = false) => (
-    <View style={styles.headerIconWrap}>
-      <View style={styles.iconButton}>
-        <BlurView intensity={42} tint="light" style={styles.iconButtonBlur} />
-        <View style={styles.iconButtonTint} />
-        <Ionicons name={iconName} size={size} color={theme.colors.ink} />
-      </View>
-      {showBadge ? (
-        <View style={styles.headerIconBadge}>
-          <Text style={styles.headerIconBadgeText}>
-            {pendingDraftCount > 9 ? '9+' : String(pendingDraftCount)}
-          </Text>
-        </View>
-      ) : null}
-    </View>
-  );
-
   const renderMenuItem = (
     label: string,
     icon: React.ReactNode,
@@ -716,13 +702,7 @@ export default function AppHeader({
       key={headerVisualKey}
       style={[styles.header, { paddingTop: insets.top + 6 }]}
     >
-      <View style={styles.leftIcons} pointerEvents="none">
-        {!isRTL ? (
-          renderHeaderIconFrame('menu', 28, shouldShowAuthenticatedMenu && pendingDraftCount > 0)
-        ) : (
-          renderHeaderIconFrame('search', 24)
-        )}
-      </View>
+      <View style={styles.leftIcons} pointerEvents="none" />
       <View
         style={styles.logoContainer}
         pointerEvents="none"
@@ -751,32 +731,12 @@ export default function AppHeader({
           </View>
         ) : null}
       </View>
-      <View style={styles.rightIcons} pointerEvents="none">
-        {isRTL ? (
-          renderHeaderIconFrame('menu', 28, shouldShowAuthenticatedMenu && pendingDraftCount > 0)
-        ) : (
-          renderHeaderIconFrame('search', 24)
-        )}
+      <View style={styles.rightIcons} pointerEvents="none" />
+      <View style={styles.headerTapLayer}>
+        <View style={styles.leftIcons} pointerEvents="none" />
+        <Pressable style={styles.logoTapTarget} hitSlop={20} onPress={goHome} />
+        <View style={styles.rightIcons} pointerEvents="none" />
       </View>
-      {!externalTouchHandling ? (
-        <View style={styles.headerTapLayer}>
-          <View style={styles.leftIcons}>
-            {!isRTL ? (
-              <Pressable style={styles.iconButton} hitSlop={20} onPress={openMenu} />
-            ) : (
-              <Pressable style={styles.iconButton} hitSlop={20} onPress={() => router.push('/search')} />
-            )}
-          </View>
-          <Pressable style={styles.logoTapTarget} hitSlop={20} onPress={goHome} />
-          <View style={styles.rightIcons}>
-            {isRTL ? (
-              <Pressable style={styles.iconButton} hitSlop={20} onPress={openMenu} />
-            ) : (
-              <Pressable style={styles.iconButton} hitSlop={20} onPress={() => router.push('/search')} />
-            )}
-          </View>
-        </View>
-      ) : null}
       <Modal
         visible={resolvedMenuVisible}
         transparent
@@ -788,9 +748,11 @@ export default function AppHeader({
           <View
             style={[
               styles.menuOverlay,
+              { bottom: menuAnchorBottom },
               isRTL ? styles.menuOverlayRtl : styles.menuOverlayLtr,
             ]}
           >
+            <View style={styles.menuPointer} />
             <Pressable
               style={[styles.menuClose, isRTL ? styles.menuCloseRtl : styles.menuCloseLtr]}
               onPress={() => setResolvedMenuVisible(false)}
@@ -978,54 +940,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     zIndex: 4,
   },
-  headerIconWrap: {
-    width: 40,
-    height: 40,
-    position: 'relative',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  iconButton: {
-    height: 40,
-    width: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 20,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.30)',
-    backgroundColor: 'rgba(255,255,255,0.18)',
-  },
-  headerIconBadge: {
-    position: 'absolute',
-    top: -4,
-    right: -6,
-    minWidth: Platform.OS === 'ios' ? 16 : 14,
-    height: Platform.OS === 'ios' ? 16 : 14,
-    borderRadius: Platform.OS === 'ios' ? 8 : 7,
-    paddingHorizontal: Platform.OS === 'ios' ? 2 : 3,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: theme.colors.accent,
-    borderWidth: 1,
-    borderColor: theme.colors.card,
-  },
-  headerIconBadgeText: {
-    color: theme.colors.white,
-    fontSize: Platform.OS === 'ios' ? 7 : 8,
-    fontFamily: Platform.OS === 'ios' ? undefined : theme.typography.bold,
-    fontWeight: Platform.OS === 'ios' ? '700' : undefined,
-    lineHeight: Platform.OS === 'ios' ? 9 : 9,
-    textAlign: 'center',
-    transform: [{ translateY: Platform.OS === 'ios' ? 0.25 : 0 }],
-  },
-  iconButtonBlur: {
-    ...StyleSheet.absoluteFill,
-  },
-  iconButtonTint: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(255,248,242,0.58)',
-  },
   logoContainer: {
     flex: 1,
     alignItems: 'center',
@@ -1089,26 +1003,38 @@ const styles = StyleSheet.create({
   },
   menuOverlay: {
     position: 'absolute',
-    top: Platform.OS === 'ios' ? 38 : 12,
+    right: 16,
     width: 220,
+    maxWidth: '90%',
     zIndex: 20,
-    backgroundColor: theme.colors.card,
-    borderRadius: 12,
-    padding: 12,
-    paddingTop: 28,
+    backgroundColor: theme.colors.white,
+    borderRadius: 24,
+    paddingHorizontal: 14,
+    paddingBottom: 10,
+    paddingTop: 30,
     borderWidth: 1,
     borderColor: theme.colors.border,
     shadowColor: theme.colors.ink,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 10,
-    elevation: 4,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.16,
+    shadowRadius: 18,
+    elevation: 12,
   },
   menuOverlayRtl: {
-    right: 16,
   },
   menuOverlayLtr: {
-    left: 16,
+  },
+  menuPointer: {
+    position: 'absolute',
+    right: 34,
+    bottom: -8,
+    width: 16,
+    height: 16,
+    backgroundColor: theme.colors.white,
+    borderRightWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: theme.colors.border,
+    transform: [{ rotate: '45deg' }],
   },
   menuClose: {
     position: 'absolute',
@@ -1187,7 +1113,7 @@ const styles = StyleSheet.create({
     fontFamily: theme.typography.bold,
   },
   menuOptionRow: {
-    paddingVertical: 14,
+    paddingVertical: 10,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'flex-end',

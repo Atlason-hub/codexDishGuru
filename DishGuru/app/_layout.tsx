@@ -30,6 +30,7 @@ import { installGlobalErrorReporter, reportAppError } from '../lib/errorReporter
 import KeyboardDismissAccessory, {
   KEYBOARD_DISMISS_ACCESSORY_ID,
 } from '../components/KeyboardDismissAccessory';
+import BottomNavigation from '../components/BottomNavigation';
 
 function AppShell() {
   useLocale();
@@ -59,6 +60,7 @@ function AppShell() {
           <Stack.Screen name="camera/result" options={{ headerShown: false }} />
           <Stack.Screen name="camera/details" options={{ headerShown: false }} />
         </Stack>
+        <BottomNavigation />
         <AppDialogHost />
         <KeyboardDismissAccessory />
       </View>
