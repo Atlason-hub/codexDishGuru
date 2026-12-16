@@ -4,6 +4,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocale } from '../lib/locale';
 import { rememberCapturedPhoto } from '../lib/capturedPhoto';
 
@@ -14,6 +15,7 @@ const VIEWFINDER_RATIO = 4 / 3;
 
 export default function CameraScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { t } = useLocale();
   const params = useLocalSearchParams();
   const restaurantId = typeof params.restaurantId === 'string' ? params.restaurantId : '';
@@ -252,7 +254,7 @@ export default function CameraScreen() {
           <Text style={styles.topButtonText}>{flashEnabled ? t('cameraFlashOn') : t('cameraFlashOff')}</Text>
         </Pressable>
       </View>
-      <View style={styles.controls}>
+      <View style={[styles.controls, { bottom: 56 + insets.bottom }]}>
         <Pressable
           style={styles.captureButton}
           onPress={handleCapture}
@@ -301,7 +303,6 @@ const styles = StyleSheet.create({
   },
   controls: {
     position: 'absolute',
-    bottom: 32,
     left: 0,
     right: 0,
     alignItems: 'center',

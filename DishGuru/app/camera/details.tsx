@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Image,
   Keyboard,
+  KeyboardAvoidingView,
   LayoutAnimation,
   Platform,
   Pressable,
@@ -16,7 +17,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { supabase } from '../../lib/supabase';
 import { theme } from '../../lib/theme';
 import { scoreToStars, starsToScore } from '../../lib/ratings';
@@ -263,7 +264,6 @@ const buildRestaurantRows = (
 export default function CameraDetailsScreen() {
   const router = useRouter();
   const { isRTL, t } = useLocale();
-  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams();
   const scrollRef = useRef<ScrollViewInstance | null>(null);
   const restaurantSearchInputRef = useRef<ComponentRef<typeof TextInput> | null>(null);
@@ -472,7 +472,7 @@ export default function CameraDetailsScreen() {
     reviewTextParam,
   ]);
 
-  const keyboardInset = useKeyboardInset({
+  useKeyboardInset({
     onShow: (event: KeyboardEvent) => {
       keyboardVisibleRef.current = true;
       keyboardTopRef.current = event.endCoordinates.screenY;
@@ -679,10 +679,6 @@ export default function CameraDetailsScreen() {
 
   const navigateAfterPersist = useCallback(
     (refreshToken: string) => {
-      if (draftIdParam) {
-        router.replace({ pathname: '/my-dishes', params: { refresh: refreshToken } });
-        return;
-      }
       router.replace({
         pathname: '/',
         params: {
@@ -693,7 +689,7 @@ export default function CameraDetailsScreen() {
         },
       });
     },
-    [draftIdParam, router]
+    [router]
   );
 
   const ensureStoredImage = useCallback(async (authenticatedUserId: string) => {
@@ -862,21 +858,16 @@ export default function CameraDetailsScreen() {
   return (
     <SafeAreaView style={styles.screen} edges={['left', 'right', 'bottom']}>
       <AppHeader />
+      <KeyboardAvoidingView
+        style={styles.bodyContainer}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
       <ScrollView
         ref={scrollRef}
         style={styles.body}
-        contentContainerStyle={[
-          styles.bodyContent,
-          {
-            paddingBottom:
-              keyboardInset > 0
-                ? 24 + keyboardInset
-                : 16,
-          },
-        ]}
+        contentContainerStyle={styles.bodyContent}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
-        automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
         onScroll={(event) => {
           scrollOffsetRef.current = event.nativeEvent.contentOffset.y;
         }}
@@ -1357,14 +1348,9 @@ export default function CameraDetailsScreen() {
         </View>
 
         </Pressable>
+      </ScrollView>
         {!pickerOpen ? (
-        <View
-          style={[
-            styles.saveFooter,
-            styles.saveFooterInline,
-            { paddingBottom: Math.max(insets.bottom, 12) },
-          ]}
-        >
+        <View style={styles.saveFooter}>
         {saveRequirementHint ? (
           <Text style={styles.saveHintText}>{saveRequirementHint}</Text>
         ) : null}
@@ -1403,7 +1389,7 @@ export default function CameraDetailsScreen() {
         </View>
         </View>
       ) : null}
-      </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -1413,6 +1399,9 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: theme.colors.background,
   },
+  bodyContainer: {
+    flex: 1,
+  },
   body: {
     flex: 1,
     paddingHorizontal: 16,
@@ -1420,11 +1409,12 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   bodyContent: {
-    paddingBottom: 24,
+    paddingBottom: 12,
   },
   saveFooter: {
     paddingHorizontal: 16,
     paddingTop: 12,
+    paddingBottom: 12,
     backgroundColor: 'rgba(255, 255, 255, 0.98)',
     borderTopWidth: 1,
     borderTopColor: theme.colors.border,
@@ -1433,12 +1423,6 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.08,
     shadowRadius: 18,
     elevation: 8,
-  },
-  saveFooterInline: {
-    marginTop: 12,
-    marginHorizontal: -16,
-    shadowOpacity: 0,
-    elevation: 0,
   },
   saveHintText: {
     fontSize: 12,

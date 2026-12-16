@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import AvatarPreviewModal from '../components/AvatarPreviewModal';
 import AppHeader from '../components/AppHeader';
+import CameraCoachMark from '../components/CameraCoachMark';
 import HomeAuthView from '../components/HomeAuthView';
 import HomeFeedHeader from '../components/HomeFeedHeader';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -79,7 +80,8 @@ import { clearUserSessionArtifacts } from '../lib/sessionCleanup';
 import { removeDishImageObjects } from '../lib/imageOptimization';
 import { fetchUserContext } from '../lib/userContext';
 
-const primaryActionColor = '#C75D2C';
+const primaryActionColor = '#C85A32';
+const CAMERA_TUTORIAL_KEY = 'dishguru_camera_tutorial_seen_v1';
 const HOME_FEED_FINAL_WAIT_MS = 2200;
 const HOME_FEED_RPC_TIMEOUT_MS = 4000;
 const HOME_FEED_COMPANY_LOOKUP_TIMEOUT_MS = 1500;
@@ -209,6 +211,11 @@ export default function HomeScreen() {
   const [forceLoggedOut, setForceLoggedOut] = useState(false);
   const [pendingLocalLogout, setPendingLocalLogoutState] = useState(getPendingLocalLogout());
   const [homeHeaderMenuVisible, setHomeHeaderMenuVisible] = useState(false);
+  const [cameraTutorialStatus, setCameraTutorialStatus] = useState<{
+    userId: string;
+    seen: boolean;
+  } | null>(null);
+  const [cameraTutorialVisible, setCameraTutorialVisible] = useState(false);
   const [homeSearch, setHomeSearch] = useState('');
   const [homeSort, setHomeSort] = useState<HomeFeedSort>('newest');
   const [sessionChecked, setSessionChecked] = useState(false);
@@ -1810,6 +1817,54 @@ export default function HomeScreen() {
   const shouldShowMainTabs = !showFavoritesOnly && !showRestaurantOnly;
 
   useEffect(() => {
+    let active = true;
+    setCameraTutorialVisible(false);
+    setCameraTutorialStatus(null);
+    if (currentUserId) {
+      void AsyncStorage.getItem(`${CAMERA_TUTORIAL_KEY}:${currentUserId}`)
+        .then((value) => {
+          if (active) setCameraTutorialStatus({
+            userId: currentUserId,
+            seen: value === '1',
+          });
+        })
+        .catch(() => {
+          if (active) setCameraTutorialStatus({
+            userId: currentUserId,
+            seen: true,
+          });
+        });
+    }
+    return () => { active = false; };
+  }, [currentUserId]);
+
+  const markCameraTutorialSeen = useCallback(() => {
+    if (!currentUserId) return;
+    setCameraTutorialVisible(false);
+    setCameraTutorialStatus({ userId: currentUserId, seen: true });
+    void AsyncStorage.setItem(`${CAMERA_TUTORIAL_KEY}:${currentUserId}`, '1').catch(() => {});
+  }, [currentUserId]);
+
+  useEffect(() => {
+    const canShowTutorial =
+      sessionChecked && isAuthenticated &&
+      !forceLoggedOut && !pendingLocalLogout && !homeHeaderMenuVisible &&
+      !avatarPreviewOpen && !imagePreview && !legalModal &&
+      shouldShowMainTabs && activeHomeTab === 'dishes' &&
+      cameraTutorialStatus?.userId === currentUserId && !cameraTutorialStatus.seen;
+    if (!canShowTutorial) {
+      setCameraTutorialVisible(false);
+      return;
+    }
+    setCameraTutorialVisible(true);
+  }, [
+    activeHomeTab, avatarPreviewOpen, cameraTutorialStatus,
+    currentUserId, forceLoggedOut, homeHeaderMenuVisible,
+    imagePreview, isAuthenticated, legalModal, pendingLocalLogout,
+    sessionChecked, shouldShowMainTabs,
+  ]);
+
+  useEffect(() => {
     if (!shouldShowMainTabs && activeHomeTab !== 'dishes') {
       setActiveHomeTab('dishes');
     }
@@ -2228,6 +2283,7 @@ export default function HomeScreen() {
                     showGuestLoginDialog();
                     return;
                   }
+                  markCameraTutorialSeen();
                   router.push('/camera');
                 }}
               >
@@ -2262,6 +2318,16 @@ export default function HomeScreen() {
         url={legalModal?.url ?? getLegalUrl(locale, 'terms')}
         onClose={() => setLegalModal(null)}
       />
+      {cameraTutorialVisible && (
+        <CameraCoachMark
+          locale={locale}
+          onDismiss={markCameraTutorialSeen}
+          onCameraPress={() => {
+            markCameraTutorialSeen();
+            router.push('/camera');
+          }}
+        />
+      )}
       </View>
     </SafeAreaView>
   );
