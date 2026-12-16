@@ -4,6 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Dimensions, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { hydrateAvatarForUser, loadCachedAvatar } from '../lib/avatar';
+import { subscribeAvatarUpdates } from '../lib/avatarEvents';
+import CachedLogo from './CachedLogo';
 import { loadGuestMode, subscribeGuestMode } from '../lib/guestMode';
 import { publishHomeTab, subscribeHomeTab, type HomeTabKey } from '../lib/homeTabs';
 import {
@@ -41,6 +44,10 @@ export default function BottomNavigation() {
   const [homeTab, setHomeTab] = useState<HomeTabKey>('dishes');
   const [canShow, setCanShow] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [userId, setUserId] = useState<string | null>(null);
+  const [authAvatarUrl, setAuthAvatarUrl] = useState<string | null>(null);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [avatarLoadFailed, setAvatarLoadFailed] = useState(false);
   const barRef = useRef<ViewInstance>(null);
 
   useEffect(() => subscribeHomeTab(setHomeTab), []);
@@ -64,11 +71,17 @@ export default function BottomNavigation() {
         supabase.auth.getSession(),
         loadGuestMode(),
       ]);
-      if (mounted) setCanShow(Boolean(data.session) || guestMode);
+      if (mounted) {
+        setCanShow(Boolean(data.session) || guestMode);
+        setUserId(data.session?.user?.id ?? null);
+        setAuthAvatarUrl((data.session?.user?.user_metadata?.avatar_url as string | undefined) ?? null);
+      }
     };
 
     void resolveVisibility();
     const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (mounted) setUserId(session?.user?.id ?? null);
+      if (mounted) setAuthAvatarUrl((session?.user?.user_metadata?.avatar_url as string | undefined) ?? null);
       void loadGuestMode().then((guestMode) => {
         if (mounted) setCanShow(Boolean(session) || guestMode);
       });
@@ -87,6 +100,32 @@ export default function BottomNavigation() {
       unsubscribeGuest();
     };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    let updatedLive = false;
+    setAvatarUrl(null);
+    if (userId) {
+      void (async () => {
+        const cached = await loadCachedAvatar(userId);
+        if (active && !updatedLive) setAvatarUrl(cached);
+        const resolved = await hydrateAvatarForUser(userId, authAvatarUrl);
+        if (active && !updatedLive) setAvatarUrl(resolved);
+      })();
+    }
+    const unsubscribe = subscribeAvatarUpdates((update) => {
+      if (active && update.userId === userId) {
+        updatedLive = true;
+        setAvatarUrl(update.avatarUrl);
+      }
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [userId, authAvatarUrl]);
+
+  useEffect(() => setAvatarLoadFailed(false), [avatarUrl]);
 
   if (!canShow || HIDDEN_ROUTES.has(pathname)) return null;
 
@@ -188,11 +227,19 @@ export default function BottomNavigation() {
                 pressed && styles.itemPressed,
               ]}
             >
-              <Ionicons
-                name={selected ? item.activeIcon : item.icon}
-                size={21}
-                color={selected ? theme.colors.accent : theme.colors.textMuted}
-              />
+              {item.key === 'account' && avatarUrl && !avatarLoadFailed ? (
+                <CachedLogo
+                  uri={avatarUrl}
+                  style={styles.avatar}
+                  onError={() => setAvatarLoadFailed(true)}
+                />
+              ) : (
+                <Ionicons
+                  name={selected ? item.activeIcon : item.icon}
+                  size={21}
+                  color={selected ? theme.colors.accent : theme.colors.textMuted}
+                />
+              )}
               <Text style={[styles.label, selected && styles.labelSelected]} numberOfLines={1}>
                 {item.label}
               </Text>
@@ -238,6 +285,11 @@ const styles = StyleSheet.create({
   },
   itemSelected: {
     backgroundColor: '#FCE6D7',
+  },
+  avatar: {
+    width: 23,
+    height: 23,
+    borderRadius: 12,
   },
   itemPressed: {
     opacity: 0.7,

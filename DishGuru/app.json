@@ -2,14 +2,14 @@
   "expo": {
     "name": "DishGuru",
     "slug": "hello-world-app",
-    "version": "7.8.3",
+    "version": "7.8.4",
     "orientation": "portrait",
     "icon": "./assets/images/app-store-icon.png",
     "scheme": "dishguru",
     "userInterfaceStyle": "light",
     "ios": {
       "bundleIdentifier": "com.dishguru.app",
-      "buildNumber": "31",
+      "buildNumber": "32",
       "supportsTablet": false,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
@@ -22,7 +22,7 @@
     },
     "android": {
       "package": "com.dishguru.app",
-      "versionCode": 30,
+      "versionCode": 33,
       "icon": "./assets/images/play-store-icon.png",
       "adaptiveIcon": {
         "backgroundColor": "#f48722",
