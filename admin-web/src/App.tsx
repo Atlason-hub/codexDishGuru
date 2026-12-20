@@ -28,6 +28,12 @@ import { deleteDishReport, fetchDishReports } from "./dishReportsApi";
 import type { DishReportItem } from "./dishReportsApi";
 import GroupsPage from "./GroupsPage";
 import ErrorMonitoringPage from "./ErrorMonitoringPage";
+import {
+  fetchMemberCounts,
+  reviewMembers,
+  type MemberCounts,
+  type MemberSection
+} from "./memberNotifications";
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -115,7 +121,11 @@ function LoginPage() {
 }
 
 function Layout({ children }: { children: React.ReactNode }) {
-  const { changePassword, logout } = useAuth();
+  const { changePassword, logout, user } = useAuth();
+  const location = useLocation();
+  const [memberCounts, setMemberCounts] = React.useState<MemberCounts>({ companies: 0, groups: 0 });
+  const reviewedPath = React.useRef<string | null>(null);
+  const countsRequest = React.useRef(0);
   const [passwordModalOpen, setPasswordModalOpen] = React.useState(false);
   const [currentPassword, setCurrentPassword] = React.useState("");
   const [newPassword, setNewPassword] = React.useState("");
@@ -123,6 +133,52 @@ function Layout({ children }: { children: React.ReactNode }) {
   const [passwordError, setPasswordError] = React.useState<string | null>(null);
   const [passwordSuccess, setPasswordSuccess] = React.useState<string | null>(null);
   const [passwordSaving, setPasswordSaving] = React.useState(false);
+
+  React.useEffect(() => {
+    countsRequest.current += 1;
+    reviewedPath.current = null;
+    setMemberCounts({ companies: 0, groups: 0 });
+    if (!user?.id) return;
+    let active = true;
+    const refresh = async () => {
+      const requestId = ++countsRequest.current;
+      try {
+        const counts = await fetchMemberCounts();
+        if (active && requestId === countsRequest.current) setMemberCounts(counts);
+      } catch {
+        // Preserve the last visible counts on transient network errors.
+      }
+    };
+    void refresh();
+    const interval = window.setInterval(() => void refresh(), 60_000);
+    const onFocus = () => void refresh();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [user?.id]);
+
+  const markReviewed = React.useCallback(async (section: MemberSection) => {
+    const requestId = ++countsRequest.current;
+    try {
+      const counts = await reviewMembers(section);
+      if (requestId === countsRequest.current) setMemberCounts(counts);
+    } catch {
+      // A later poll retries; never silently hide a badge after a failed review.
+    }
+  }, []);
+
+  React.useEffect(() => {
+    if (!user?.id || reviewedPath.current === location.pathname) return;
+    reviewedPath.current = location.pathname;
+    if (location.pathname === "/companies") void markReviewed("companies");
+    if (location.pathname === "/groups") void markReviewed("groups");
+  }, [location.pathname, markReviewed, user?.id]);
+
+  const companiesNewCount = memberCounts.companies;
+  const groupsNewCount = memberCounts.groups;
 
   const closePasswordModal = () => {
     if (passwordSaving) return;
@@ -185,8 +241,14 @@ function Layout({ children }: { children: React.ReactNode }) {
           </div>
         </header>
         <nav className="topnav">
-          <NavLink to="/companies">Companies</NavLink>
-          <NavLink to="/groups">Groups</NavLink>
+          <NavLink to="/companies" onClick={() => void markReviewed("companies")}>
+            Companies
+            {companiesNewCount > 0 && <span className="topnav-badge" aria-label={`${companiesNewCount} new company members`}>{companiesNewCount}</span>}
+          </NavLink>
+          <NavLink to="/groups" onClick={() => void markReviewed("groups")}>
+            Groups
+            {groupsNewCount > 0 && <span className="topnav-badge" aria-label={`${groupsNewCount} new group members`}>{groupsNewCount}</span>}
+          </NavLink>
           <NavLink to="/reports">Dish Reports</NavLink>
           <NavLink to="/errors">App Errors</NavLink>
         </nav>
