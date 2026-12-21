@@ -169,7 +169,13 @@ export async function deleteCompany(id: string): Promise<Company[]> {
   });
   if (!response.ok) {
     const text = await response.text();
-    throw new Error(text || "Delete company failed.");
+    let message = text;
+    try {
+      message = (JSON.parse(text) as { error?: string }).error || text;
+    } catch {
+      // Keep plain-text server errors readable.
+    }
+    throw new Error(message || "Delete company failed.");
   }
   return fetchCompanies();
 }

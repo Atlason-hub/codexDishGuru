@@ -182,7 +182,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       throw new Error("Incorrect password.");
     }
 
-    await verificationClient.auth.signOut();
+    // The verification client is isolated, but a global sign-out revokes the
+    // admin session used by the destructive request that follows.
+    await verificationClient.auth.signOut({ scope: "local" });
   };
 
   const changePassword = async (currentPassword: string, newPassword: string) => {
